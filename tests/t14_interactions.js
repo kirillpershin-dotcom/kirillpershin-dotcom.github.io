@@ -24,7 +24,7 @@ const context = {
   Uint8Array, ArrayBuffer, TextDecoder, TextEncoder, Blob:class {}, URL:{createObjectURL(){return '';},revokeObjectURL(){}}
 };
 context.window = context;
-vm.runInNewContext(script + '\nglobalThis.__appTest={toast,nextSessionIndex,updateHomeClock,parseEntry,compile,dayFormula,calcWeek,slotMovePlan,ghFetch,kidMovePlan,openKidMove,openSend,openKid,renderWeek,V,setState:x=>{S=x;dirty();}};', context, {filename:'index.html'});
+vm.runInNewContext(script + '\nglobalThis.__appTest={toast,nextSessionIndex,updateHomeClock,parseEntry,compile,dayFormula,calcWeek,slotMovePlan,ghFetch,kidMovePlan,openKidMove,openSend,openKid,renderWeek,renderStats,V,setState:x=>{S=x;dirty();}};', context, {filename:'index.html'});
 const app = context.__appTest;
 
 let passed = 0;
@@ -86,6 +86,33 @@ const node = key => {
 };
 document.querySelector=node; document.createElement=()=>node('dialog'); document.removeEventListener=()=>{};
 const fixture = () => ({settings:{days:6,from:9,to:12,template:[]},events:[],weeks:{'2026-11-23':{d:{0:{'09:00':'Аня'},2:{'10:00':'Аня'},4:{'11:00':'Аня'},5:{'09:00':'Боря'}},calc:[]},'2026-11-30':{d:{0:{'09:00':'Вера'}},calc:[]}}});
+test('общие итоги и графики исключают субботу, а личные счётчики её учитывают', () => {
+  const RealDate = context.Date;
+  context.Date = class extends Date { constructor(...args){ super(...(args.length ? args : [2026, 11, 5, 12])); } };
+  try {
+    const state = fixture();
+    state.weeks['2026-11-23'].d[5]['10:00'] = 'Аня';
+    state.weeks['2026-10-12'] = {d:{5:{'08:00':'Аня'}},calc:[]};
+    app.setState(state); app.V.period = 'all';
+    app.renderStats();
+    const stats = node('#main').innerHTML;
+    assert.ok(stats.includes('Всего занятий</div><div class="val">4</div><div class="s">2 разных детей'));
+    assert.ok(stats.includes('В среднем в неделю</div><div class="val">2,0</div><div class="s">за 2 нед.'));
+    assert.ok(stats.includes('В среднем в день</div><div class="val">1,0</div><div class="s">за 4 раб. дн.'));
+    assert.ok(!node('#chM').innerHTML.includes('окт'));
+    assert.ok(!node('#chW').innerHTML.includes('12.10'));
+    assert.match(stats, /data-kid="аня"[^]*?<td class="n"><b>5<\/b><\/td><td class="n">4<\/td>/);
+    assert.match(stats, /data-kid="боря"[^]*?<td class="n"><b>1<\/b><\/td><td class="n">1<\/td>/);
+    app.openKid('аня','2026-11-23');
+    assert.ok(node('dialog').innerHTML.includes('<b>4</b><span>за 30 дней</span></div><div><b>5</b><span>за 12 месяцев</span></div><div><b>5</b><span>всего</span>'));
+    node('dialog').events.click({target:{closest:()=>true}});
+    state.weeks = {'2026-11-23':{d:{5:{'09:00':'Боря'}},calc:[]}};
+    app.setState(state); app.renderStats();
+    assert.ok(node('#main').innerHTML.includes('Всего занятий</div><div class="val">0</div>'));
+    assert.ok(node('#main').innerHTML.includes('data-kid="боря"'));
+    assert.ok(node('#chM').innerHTML.includes('Нет данных') && node('#chW').innerHTML.includes('Нет данных'));
+  } finally { context.Date = RealDate; }
+});
 test('отправка предлагает детей только выбранной недели и сбрасывает устаревший выбор', () => {
   app.setState(fixture()); app.openSend({mode:'kid',week:'2026-11-23',kid:'вера'});
   assert.ok(node('#sOpts').innerHTML.includes('Аня')); assert.ok(node('#sOpts').innerHTML.includes('Боря')); assert.ok(!node('#sOpts').innerHTML.includes('Вера'));
