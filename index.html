@@ -647,7 +647,7 @@ nav.tabs button:active svg{transform:scale(.9)}
 <script>
 "use strict";
 const APP_SRC = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
-const APP_VERSION = '2026-11-25.7';
+const APP_VERSION = '2026-12-05.1';
 /* ============ constants & utils ============ */
 const KEY = 'kirill-schedule-app-v1';
 const DAY = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
@@ -2064,11 +2064,13 @@ function refreshAccTables(now){
 }
 
 /* ============ STATS ============ */
-function collect(fromDs, toDs){
+const countsInOverview = entry => entry.i !== 5;
+function collectStats(fromDs, toDs){
   const out = [];
   for (const [key, w] of Object.entries(S.weeks)){
     const mon = pdate(key);
     for (const e of entries(w)){
+      if (!countsInOverview(e)) continue;
       const d = addDays(mon, e.i), ds = ymd(d);
       if (ds < fromDs || ds > toDs) continue;
       out.push({d, ds, week:key, i:e.i, t:e.t, key: parseEntry(e.txt).key});
@@ -2119,7 +2121,7 @@ function kidStats(){
 function renderStats(){
   const t = today(), tds = ymd(t);
   const P = { all:['Всё время','0000-00-00'], year:['Этот год', t.getFullYear()+'-01-01'], m3:['3 месяца', ymd(new Date(t.getFullYear(), t.getMonth()-3, t.getDate()))], m1:['Месяц', ymd(new Date(t.getFullYear(), t.getMonth()-1, t.getDate()))] };
-  const ss = collect(P[V.period][1], tds);
+  const ss = collectStats(P[V.period][1], tds);
   const days = new Map(), weeks = new Map(), months = new Map(), wd = [0,0,0,0,0,0,0], wdDays = [new Set(),new Set(),new Set(),new Set(),new Set(),new Set(),new Set()], slotsMap = new Map();
   ss.forEach(s => {
     days.set(s.ds, (days.get(s.ds)||0)+1);
@@ -2129,7 +2131,15 @@ function renderStats(){
     if (s.i < 5) slotsMap.set(s.t, (slotsMap.get(s.t)||0)+1);
   });
   const curM = monthKey(t);
-  let firstDs = null; for (const [key,w] of Object.entries(S.weeks)) for (const e of entries(w)){ const ds = ymd(addDays(pdate(key),e.i)); if (!firstDs || ds<firstDs) firstDs = ds; }
+  let firstDs = null;
+  for (const [key,w] of Object.entries(S.weeks)){
+    const mon = pdate(key);
+    for (const e of entries(w)){
+      if (!countsInOverview(e)) continue;
+      const ds = ymd(addDays(mon,e.i));
+      if (!firstDs || ds<firstDs) firstDs = ds;
+    }
+  }
   const partial = k => k===curM || P[V.period][1] > k+'-01' || (firstDs && firstDs.slice(0,7)===k && +firstDs.slice(8) > 7);
   const fullMonths = [...months.entries()].filter(([k])=>!partial(k));
   const mArr = fullMonths.length ? fullMonths : [...months.entries()];
@@ -2149,7 +2159,7 @@ function renderStats(){
   $('#main').innerHTML = `
   <h1 style="margin-top:18px">Статистика</h1>
   <div class="segfull" id="per" style="margin-top:10px">${Object.entries(P).map(([k,v])=>`<button data-p="${k}" class="${V.period===k?'on':''}">${v[0]}</button>`).join('')}</div>
-  <div class="hint">Занятия по расписанию до сегодняшнего дня. Средние считаются по дням и неделям с занятиями, месяц — по полным месяцам.</div>
+  <div class="hint">Общие показатели до сегодняшнего дня — без субботы. В статистике по каждому ребёнку суббота учитывается. Средние считаются по дням и неделям с занятиями, месяц — по полным месяцам.</div>
   <section class="card"><div class="row"><h3 style="margin:0">Занятий по месяцам</h3><span class="sp"></span><span class="small muted">пунктир — среднее за полный месяц: ${fmtNum(perMonth,0)}</span></div><div class="chart" id="chM"></div></section>
   <section class="card"><div class="row"><h3 style="margin:0">Занятий по неделям</h3><span class="sp"></span><span class="small muted">последние ${Math.min(26, weeks.size)} нед. · пунктир — среднее: ${fmtNum(perWeek,1)}</span></div><div class="chart" id="chW"></div></section>
   <section class="cols">
