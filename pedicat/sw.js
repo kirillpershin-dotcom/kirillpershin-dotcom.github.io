@@ -1,5 +1,5 @@
-const SHELL_CACHE = "pedicat-shell-430bd50f1df45c9a8a79";
-const SHELL_FILES = ["index.html","assets/about-D_kMTZkl.js","assets/arrow-left-CZJsIypN.js","assets/assessment-results-CpnDU6_F.js","assets/assessment-results-page-6NxSZpa1.js","assets/assessment-run-D2PsAd77.js","assets/child-detail-D7SpXjiU.js","assets/fms-rating-picker-CEH_gqkt.js","assets/index-B-sG4eZs.js","assets/index-BuyNeEqv.css","assets/new-assessment-CciFNQDQ.js","assets/parent-assessment--3emEr63.js","assets/portable-backup-DTRShDx7.js","assets/progress-gUlJ9qQQ.js","assets/radio-group-BxItv0o_.js","manifest.webmanifest","icon-192.png","icon-512.png","apple-touch-icon.png","favicon-16.png","favicon-32.png"];
+const SHELL_CACHE = "pedicat-shell-20da0998f778e2f8a7ff";
+const SHELL_FILES = ["index.html","assets/about-C1qCU2Mo.js","assets/arrow-left-CaW2692k.js","assets/assessment-results-CtDJljf8.js","assets/assessment-results-page-B-NZr9Gg.js","assets/assessment-run-BXUVpNz3.js","assets/backup-DrMKSzl6.js","assets/child-detail-Cjz5oSh9.js","assets/fms-rating-picker-DWmf4DP0.js","assets/index-CJUgLriw.js","assets/index-D7lPHUPf.css","assets/new-assessment-C__MTC4K.js","assets/parent-assessment-DP7v8NaG.js","assets/portable-backup-DL23nh9g.js","assets/progress-RU7Vjl9R.js","assets/radio-group-D9_P6rdT.js","assets/upload-WjFgxtbG.js","manifest.webmanifest","icon-192.png","icon-512.png","apple-touch-icon.png","favicon-16.png","favicon-32.png"];
 const shell = new URL("index.html", self.registration.scope);
 
 self.addEventListener("install", (event) => {
