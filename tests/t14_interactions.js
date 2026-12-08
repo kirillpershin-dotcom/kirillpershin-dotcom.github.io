@@ -125,9 +125,55 @@ test('в карточке действия выше одинаково офор�
   app.setState(fixture()); app.openKid('аня','2026-11-23');
   const h=node('dialog').innerHTML;
   assert.ok(h.indexOf('id="kActions"')<h.indexOf('class="kstats"')); assert.ok(h.indexOf('class="kstats"')<h.indexOf('id="kProf"'));
+  assert.ok(h.indexOf('id="dobToggle"')<h.indexOf('id="kActions"'));
   assert.ok(node('#kActions').innerHTML.includes('id="kMove"')); assert.ok(node('#kActions').innerHTML.includes('id="kSend"'));
   assert.ok(node('dialog').className.includes('kid-sheet')); assert.equal(document.body.style.overflow,'hidden');
   node('dialog').events.click({target:{closest:()=>true}}); assert.equal(document.body.style.overflow,'auto');
+});
+test('три колёсика сохраняют только подтверждённую дату и корректируют дни високосного года', () => {
+  const state=fixture(); state.kids={аня:{dob:'2020-02-29'}};
+  app.setState(state);
+  const editor=node('#dobEditor');
+  const wheels=Array.from({length:3}, () => ({
+    events:{}, children:[], scrollTop:0, setAttribute(){},
+    addEventListener(name,fn){this.events[name]=fn;},
+    set innerHTML(html){this.children=Array.from(html.matchAll(/id="(dob-[^"]+)"/g),m=>({id:m[1],setAttribute(){}}));}
+  }));
+  const originalQuery=editor.querySelectorAll;
+  const fixedDate=context.Date;
+  context.Date=class extends Date { constructor(...args){ super(...(args.length?args:[2026,11,8])); } };
+  context.getComputedStyle=()=>({getPropertyValue:()=> '44px'});
+  editor.hidden=true; editor.querySelectorAll=()=>wheels;
+  app.openKid('аня','2026-11-23');
+  const select=(index,value)=>wheels[index].events.click({target:{closest:()=>({dataset:{value}})}});
+  try {
+    node('#dobToggle').onclick();
+    assert.equal(wheels[0].children.length,29);
+    select(2,2021);
+    assert.equal(wheels[0].children.length,28);
+    assert.equal(state.kids.аня.dob,'2020-02-29');
+    node('#dobCancel').onclick();
+    node('#dobToggle').onclick();
+    assert.equal(wheels[0].children.length,29);
+    select(2,2021);
+    wheels[1].scrollTop=3*44;
+    wheels[1].events.scroll();
+    assert.equal(wheels[0].children.length,30);
+    node('#dobDone').onclick();
+    assert.equal(state.kids.аня.dob,'2021-04-28');
+    assert.equal(node('#dobValue').textContent,'28 апреля 2021');
+    node('#dobToggle').onclick();
+    select(2,2026); select(1,12); select(0,31);
+    assert.equal(node('#dobDone').disabled,true);
+    node('#dobDone').onclick();
+    assert.equal(state.kids.аня.dob,'2021-04-28');
+    node('#dobClear').onclick();
+    assert.equal(state.kids.аня.dob,'');
+    assert.equal(node('#dobValue').textContent,'Указать');
+  } finally {
+    context.Date=fixedDate; editor.querySelectorAll=originalQuery;
+    node('dialog').events.click({target:{closest:()=>true}});
+  }
 });
 test('суббота сворачивается на телефоне без удаления записей', () => {
   const s=fixture(); app.setState(s); Object.assign(app.V,{view:'week',week:'2026-11-23',day:0,satOpen:false});
