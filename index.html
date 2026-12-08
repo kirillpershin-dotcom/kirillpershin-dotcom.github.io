@@ -419,10 +419,25 @@ body.schedule-dragging{cursor:grabbing;-webkit-user-select:none;user-select:none
 .kl{font-size:11.5px;color:var(--muted);line-height:1.25}
 .obsoff{margin-top:10px}.obsoff summary{cursor:pointer;font-size:14px;color:var(--ink2)}
 .kline{font-size:14px;color:var(--ink2);margin-top:2px}.kline:empty{display:none}
-.kp2{display:grid;grid-template-columns:1fr 1.4fr;gap:8px}
 .kprof input[type=text],.kprof input[type=date]{width:100%;font:inherit;font-size:15px;font-weight:400;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:var(--panel);min-height:38px}
-.kdob{display:grid;gap:2px}
-@media (max-width:420px){.kp2{grid-template-columns:1fr}}
+.dob-field{border-bottom:1px solid var(--line2);padding:4px 0}
+.dob-toggle{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;padding:6px 4px;border:0;border-radius:8px;background:transparent;text-align:left}
+.dob-toggle:hover{background:var(--line2)}
+.dob-toggle span:last-child{margin-left:auto;text-align:right;color:var(--accent);font-variant-numeric:tabular-nums}
+.dob-editor{--dob-row:44px;padding:8px 0 10px}
+.dob-columns,.dob-wheels{display:grid;grid-template-columns:minmax(44px,1fr) minmax(98px,2fr) minmax(62px,1.2fr);gap:4px}
+.dob-columns{font-size:12px;color:var(--ink2);text-align:center;margin-bottom:4px}
+.dob-wheels{position:relative;background:var(--bg);border-radius:12px}
+.dob-wheels::before{content:'';position:absolute;inset:calc(2 * var(--dob-row)) 4px auto;height:var(--dob-row);border-radius:8px;background:var(--line2);pointer-events:none}
+.dob-wheel{position:relative;height:calc(5 * var(--dob-row));padding-block:calc(2 * var(--dob-row));overflow-y:auto;scrollbar-width:none;scroll-snap-type:y mandatory;overscroll-behavior-y:contain;touch-action:pan-y;color:var(--ink2);user-select:none;-webkit-user-select:none}
+.dob-wheel::-webkit-scrollbar{display:none}
+.dob-wheel:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:8px}
+.dob-option{display:grid;place-items:center;height:var(--dob-row);padding-inline:3px;scroll-snap-align:center;font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer}
+.dob-option[aria-selected="true"]{font-weight:650;color:var(--ink)}
+.dob-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px;margin-top:8px}
+.dob-actions button{min-height:44px;padding-inline:9px}
+#dobClear{margin-right:auto;color:var(--bad)}
+#dobMessage{margin:8px 4px 0}
 .wsum{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin-top:10px;padding:10px 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);font-size:13.5px;color:var(--ink2)}
 .wsum b{color:var(--ink);font-variant-numeric:tabular-nums}
 .wsum .wsl{color:var(--muted);font-size:12px;width:100%}
@@ -647,7 +662,7 @@ nav.tabs button:active svg{transform:scale(.9)}
 <script>
 "use strict";
 const APP_SRC = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
-const APP_VERSION = '2026-12-05.1';
+const APP_VERSION = '2026-12-08.1';
 /* ============ constants & utils ============ */
 const KEY = 'kirill-schedule-app-v1';
 const DAY = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
@@ -2230,6 +2245,103 @@ function ageText(dob, at){
   return (y ? `${y} ${plural(y, 'год', 'года', 'лет')}` : '') + (r || !y ? `${y ? ' ' : ''}${r} мес.` : '');
 }
 function kidLine(key){ const p = kidProfile(key) || {}; return [ageText(p.dob), (p.diag || '').trim()].filter(Boolean).join(' · '); }
+function birthDateLabel(value){
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return 'Указать';
+  const date = pdate(value);
+  return ymd(date) === value ? dShort(date)+' '+date.getFullYear() : 'Указать';
+}
+function bindBirthDate(root, key){
+  const toggle = $('#dobToggle', root), editor = $('#dobEditor', root);
+  const wheels = $$('.dob-wheel', editor);
+  const done = $('#dobDone', editor), clear = $('#dobClear', editor), message = $('#dobMessage', editor);
+  let original, values, minYear, maxYear, rowHeight;
+  const maxDay = (year, month) => new Date(year, month, 0).getDate();
+  const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
+  const start = index => index === 2 ? minYear : 1;
+  const end = index => [maxDay(values[2], values[1]), 12, maxYear][index];
+  const iso = () => values[2]+'-'+pad(values[1])+'-'+pad(values[0]);
+  function draw(recenter=[]){
+    wheels.forEach((wheel, index) => {
+      const first = start(index), length = end(index)-first+1;
+      const rebuilt = wheel.children.length!==length;
+      if (rebuilt) wheel.innerHTML = Array.from({length}, (_,i) => {
+        const n = first+i;
+        const label = index===1 ? MN[n-1] : n;
+        return `<div class="dob-option" id="dob-${index}-${n}" role="option" data-value="${n}" aria-selected="false">${label}</div>`;
+      }).join('');
+      const selected = wheel.children[values[index]-first];
+      if (selected !== wheel.selectedDateOption){
+        if (wheel.selectedDateOption) wheel.selectedDateOption.setAttribute('aria-selected','false');
+        selected.setAttribute('aria-selected','true');
+        wheel.setAttribute('aria-activedescendant',selected.id);
+        wheel.selectedDateOption = selected;
+      }
+      if (rebuilt || recenter.includes(index)){
+        const top = (values[index]-first)*rowHeight;
+        if (Math.abs(wheel.scrollTop-top)>0.5) wheel.scrollTop = top;
+      }
+    });
+    done.disabled = iso() > ymd(today());
+    message.textContent = done.disabled ? 'Дата рождения не может быть в будущем.' : '';
+    message.hidden = !done.disabled;
+  }
+  function select(index, value, scrolling=false){
+    const next = clamp(value,start(index),end(index));
+    if (scrolling && next===values[index]) return;
+    const oldDay=values[0];
+    values[index] = next;
+    values[0] = Math.min(values[0],maxDay(values[2],values[1]));
+    const recenter = scrolling ? [] : [index];
+    if (index!==0 && values[0]!==oldDay) recenter.push(0);
+    draw(recenter);
+  }
+  function close(){
+    editor.hidden = true;
+    toggle.setAttribute('aria-expanded','false');
+    toggle.focus({preventScroll:true});
+  }
+  toggle.onclick = () => {
+    if (!editor.hidden){ close(); return; }
+    original = kidProfile(key)?.dob || '';
+    const now = today(), saved = birthDateLabel(original)==='Указать' ? now : pdate(original);
+    maxYear = now.getFullYear();
+    minYear = Math.min(1900,saved.getFullYear());
+    const year = Math.min(saved.getFullYear(),maxYear), month = saved.getMonth()+1;
+    values = [Math.min(saved.getDate(),maxDay(year,month)),month,year];
+    editor.hidden = false;
+    toggle.setAttribute('aria-expanded','true');
+    clear.hidden = !original;
+    rowHeight = parseFloat(getComputedStyle(editor).getPropertyValue('--dob-row'));
+    wheels.forEach(wheel=>{ wheel.innerHTML=''; wheel.selectedDateOption=null; });
+    draw();
+  };
+  wheels.forEach((wheel,index) => {
+    wheel.addEventListener('scroll', () => {
+      if (!editor.hidden) select(index,start(index)+Math.round(wheel.scrollTop/rowHeight),true);
+    }, {passive:true});
+    wheel.addEventListener('click', e => {
+      const option = e.target.closest('[data-value]');
+      if (option) select(index,+option.dataset.value);
+    });
+    wheel.addEventListener('keydown', e => {
+      const next = {ArrowUp:values[index]-1,ArrowDown:values[index]+1,PageUp:values[index]-5,PageDown:values[index]+5,Home:start(index),End:end(index)}[e.key];
+      if (next==null) return;
+      e.preventDefault();
+      select(index,next);
+    });
+  });
+  const saveDate = value => {
+    const current = kidProfile(key)?.dob || '';
+    if (current===original && current!==value) setKidProfile(key,'dob',value);
+    $('#dobValue', root).textContent = birthDateLabel(kidProfile(key)?.dob || '');
+    $('#kLine', root).textContent = kidLine(key);
+    close();
+    if (current!==original) toast('Дата обновилась на другом устройстве. Проверьте её и попробуйте ещё раз.');
+  };
+  $('#dobCancel',editor).onclick = close;
+  clear.onclick = () => saveDate('');
+  done.onclick = () => { if (!done.disabled) saveDate(iso()); };
+}
 function openKid(key, weekKey, slot){
   const kid = index().get(key); if (!kid) return;
   const t = today(), tds = ymd(t), past = kid.ss.filter(s => s.ds <= tds);
@@ -2245,6 +2357,19 @@ function openKid(key, weekKey, slot){
   const sw = slot && S.weeks[weekKey], stxt = sw && sw.d[slot.i] && sw.d[slot.i][slot.t] || '';
   const m = modal(`<div class="sheet-head">${mhead(esc(kid.name))}
     <div class="kline" id="kLine">${esc(kidLine(key))}</div></div>
+    <div class="dob-field">
+      <button type="button" class="dob-toggle" id="dobToggle" aria-expanded="false" aria-controls="dobEditor"><span>Дата рождения</span><span id="dobValue">${esc(birthDateLabel(P.dob || ''))}</span></button>
+      <div class="dob-editor" id="dobEditor" hidden>
+        <div class="dob-columns" aria-hidden="true"><span>День</span><span>Месяц</span><span>Год</span></div>
+        <div class="dob-wheels">
+          <div class="dob-wheel" role="listbox" aria-label="День" tabindex="0"></div>
+          <div class="dob-wheel" role="listbox" aria-label="Месяц" tabindex="0"></div>
+          <div class="dob-wheel" role="listbox" aria-label="Год" tabindex="0"></div>
+        </div>
+        <p class="small flag" id="dobMessage" role="status" hidden></p>
+        <div class="dob-actions"><button type="button" class="btn ghost" id="dobClear" hidden>Очистить</button><button type="button" class="btn ghost" id="dobCancel">Отмена</button><button type="button" class="btn pri" id="dobDone">Готово</button></div>
+      </div>
+    </div>
     <div id="kActions"></div>
     <div class="kstats"><div><b>${c30}</b><span>за 30 дней</span></div><div><b>${c365}</b><span>за 12 месяцев</span></div><div><b>${past.length}</b><span>всего</span></div></div>
     <div id="kWeek"></div>
@@ -2252,10 +2377,7 @@ function openKid(key, weekKey, slot){
       <div class="row" style="margin-top:4px;flex-wrap:nowrap"><input class="search" id="ksTxt" value="${esc(stxt)}" autocomplete="off" style="flex:1;min-width:0"><button class="btn" id="ksSave">Сохранить</button><button class="btn danger" id="ksDel">Удалить</button></div></div>` : ''}
     <div class="small muted">${obs.label}${past.length ? ` · с ${dShort(past[0].date)} ${past[0].date.getFullYear()}` : ''}${usual.length ? ' · обычно ' + usual.join(', ') : ''}</div>
     <details class="kid-details"><summary>Профиль и рекомендации</summary><div class="kprof" id="kProf">
-      <div class="kp2">
-        <label>Дата рождения<span class="kdob"><input type="date" id="kpDob" value="${esc(P.dob||'')}"><span class="small muted" id="kpAge">${esc(ageText(P.dob))}</span></span></label>
-        <label>Диагноз<input type="text" id="kpDiag" value="${esc(P.diag||'')}" placeholder="Например: ДЦП, GMFCS II" autocomplete="off"></label>
-      </div>
+      <label>Диагноз<input type="text" id="kpDiag" value="${esc(P.diag||'')}" placeholder="Например: ДЦП, GMFCS II" autocomplete="off"></label>
       <label>Цель<textarea id="kpGoal" rows="2" placeholder="Например: самостоятельно стоять у опоры 30 секунд">${esc(P.goal||'')}</textarea></label>
       <label>Запрос семьи<textarea id="kpReq" rows="2" placeholder="Что важно семье">${esc(P.req||'')}</textarea></label>
       <label>Рекомендации<textarea id="kpRecs" rows="2" placeholder="Домашние задания, советы родителям">${esc(P.recs||'')}</textarea></label>
@@ -2277,11 +2399,12 @@ function openKid(key, weekKey, slot){
     $('#kMove', m.el).onclick = () => { m.close(); openKidMove(key, wk); };
     $('#kRenOpen', m.el).onclick = () => { $('#kRenBox', m.el).style.display = ''; $('#kNew', m.el).focus(); };
   }
-  const after = f => { if (f === 'goal') refreshGoals(); if (f === 'dob' || f === 'diag'){ $('#kLine', m.el).textContent = kidLine(key); $('#kpAge', m.el).textContent = ageText((kidProfile(key)||{}).dob); } };
-  [['kpDob','dob'],['kpDiag','diag'],['kpGoal','goal'],['kpReq','req'],['kpRecs','recs']].forEach(([id, f]) => { const ta = $('#' + id, m.el);
+  bindBirthDate(m.el,key);
+  const after = f => { if (f === 'goal') refreshGoals(); if (f === 'diag') $('#kLine', m.el).textContent = kidLine(key); };
+  [['kpDiag','diag'],['kpGoal','goal'],['kpReq','req'],['kpRecs','recs']].forEach(([id, f]) => { const ta = $('#' + id, m.el);
     const fit = () => { if (ta.tagName !== 'TEXTAREA') return; ta.style.height = 'auto'; ta.style.height = Math.min(240, ta.scrollHeight + 2) + 'px'; }; fit();
     const put = () => { if (((kidProfile(key)||{})[f] || '') !== ta.value){ setKidProfile(key, f, ta.value); after(f); } };
-    ta.oninput = () => { fit(); clearTimeout(ta._t); ta._t = setTimeout(put, f === 'dob' ? 0 : 400); };
+    ta.oninput = () => { fit(); clearTimeout(ta._t); ta._t = setTimeout(put, 400); };
     ta.onchange = put;
     ta.onblur = () => { clearTimeout(ta._t); put(); }; });
   $$('.kid-details', m.el).forEach(d => d.addEventListener('toggle', () => { if (d.open) $$('textarea',d).forEach(ta => { ta.style.height='auto'; ta.style.height=Math.min(240,ta.scrollHeight+2)+'px'; }); }));
