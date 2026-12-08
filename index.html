@@ -463,11 +463,15 @@ body.schedule-dragging{cursor:grabbing;-webkit-user-select:none;user-select:none
 .daylist .swr.hasg.g3 .cell{padding-bottom:38px}
 .daylist .rin .kgoal{left:53px;right:52px;bottom:5px;font-size:10.5px}
 .daylist .swr.hasg .cell{padding-top:4px;padding-bottom:30px}
-.slot-age{position:absolute;left:10px;bottom:3px;color:var(--ink2);font-size:11px;line-height:14px;pointer-events:none}
+.cw{display:flex;align-items:center}
+.cw .cell,.daylist .cell{flex:1;min-width:0}
+.slot-age{flex:none;padding-inline:4px 7px;color:var(--ink2);font-size:11px;line-height:14px;white-space:nowrap;pointer-events:none}
 .slot-age:empty{display:none}
-.daylist .slot-age{left:67px;bottom:5px}
-.swr .cell.has-age{padding-top:5px;padding-bottom:16px}
-.daylist .cell.has-age{padding-bottom:18px}
+.cw .snd,.cw .rdx{position:static;width:22px;transform:none}
+.cw .snd:active{transform:scale(.96)}
+.birthday-note{margin-top:10px;padding:8px 10px;border-inline-start:2px solid var(--ev);background:var(--ev-soft);border-radius:8px}
+.birthday-note > b{font-size:12px;color:var(--ink2)}
+.birthday-note .birthdays{margin:0;max-width:none}
 .cell.move-src + .slot-age{opacity:.3}
 .birthdays{display:flex;flex-wrap:wrap;gap:4px 12px;margin:10px auto 0;max-width:640px}
 .birthdays .birthday-link{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 6px;border:0;border-radius:8px;background:transparent;color:var(--ink);text-align:left;overflow-wrap:anywhere}
@@ -502,7 +506,6 @@ body.schedule-dragging{cursor:grabbing;-webkit-user-select:none;user-select:none
 .rdx{display:none;align-items:center;justify-content:center;border:0;background:var(--panel);color:var(--bad);border-radius:7px;width:28px;height:28px;padding:0;flex:none}
 .rdx svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .rdx:hover{background:var(--line2)}
-.cw .rdx{position:absolute;right:38px;top:50%;transform:translateY(-50%)}
 @media (hover:hover) and (pointer:fine){
   td:hover .rdx.on{display:flex}
   .daylist .r:hover .rdx.on{display:flex;margin-right:4px}
@@ -676,7 +679,7 @@ nav.tabs button:active svg{transform:scale(.9)}
 <script>
 "use strict";
 const APP_SRC = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
-const APP_VERSION = '2026-12-08.2';
+const APP_VERSION = '2026-12-08.3';
 /* ============ constants & utils ============ */
 const KEY = 'kirill-schedule-app-v1';
 const DAY = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
@@ -1081,6 +1084,7 @@ function renderHome(){
   <div class="hhead"><h1>Главная</h1><div class="savestat" id="saveStat" aria-live="polite"></div></div>
   <section class="card hday">
     <div class="hnav"><button class="nav" id="hPrev" aria-label="Предыдущий день">‹</button><h3>${dayLabel}, ${d0.getDate()} ${MG[d0.getMonth()]}</h3><button class="nav" id="hNext" aria-label="Следующий день">›</button></div>
+    ${birthdayDayNote(ymd(d0))}
     ${autoNext ? '<div class="small muted">На сегодня занятия уже закончились</div>' : ''}
     <div class="row" style="margin-top:6px"><span class="small muted">${list.length ? list.length + ' ' + plural(list.length,'занятие','занятия','занятий') : 'Занятий нет'}</span>${V.homeDay ? '<span class="sp"></span><button class="btn ghost" id="hToday">К сегодняшнему дню</button>' : ''}${list.length ? `<span class="hsendg"><button class="hsb" id="hSendDay" title="Отправить расписание дня"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg><span>День</span></button><button class="hsb" id="hSendWeek" title="Отправить расписание недели"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg><span>Неделя</span></button></span>` : ''}</div>
     ${list.length ? `<div class="hlist" data-date="${ymd(d0)}"><div class="hnow" id="homeNow" hidden></div>${list.map((x, n) => `<div class="hr${n === nextIdx ? ' nx' : ''}" data-time="${x.t}"><button class="hmain" data-kid="${esc(x.key)}"><span class="ht">${x.t}</span><span class="hn"><span>${esc(x.txt)}</span></span></button>${x.key ? `<button class="hks" data-ks="${esc(x.key)}" title="Отправить расписание ребёнка" aria-label="Отправить расписание: ${esc(x.txt)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg></button>` : ''}</div>`).join('')}</div>` : '<div class="muted small" style="padding:8px 0">На этот день занятий нет</div>'}
@@ -1096,6 +1100,7 @@ function renderHome(){
     ${evs.length ? `<h3>Ближайшие события</h3>${evs.slice(0, 5).map(e => `<button class="hev" data-ev="${e.id}"><i class="${e.off ? 'off' : ''}"></i><span>${esc(evDates(e))}${e.time ? ', ' + esc(e.time) : ''} · ${esc(e.title)}${e.off ? ' · приёма нет' : ''}</span></button>`).join('')}` : ''}
     ${ending.length ? `<h3 style="margin-top:${evs.length ? 12 : 0}px">Курс заканчивается на этой неделе</h3><div class="small">${ending.map(x => `${DAY[x.e.i]} ${x.e.t} · ${esc(x.e.txt)}`).join('<br>')}</div>` : ''}
   </section>` : ''}`;
+  bindBirthdayLinks($('#main'));
   renderSaveStat();
   const moveDay = delta => {
     const buttonId=delta<0?'hPrev':'hNext', focused=document.activeElement===$('#'+buttonId);
@@ -1143,7 +1148,7 @@ function renderWeek(){
   function slot(i,t,view){
     const value=val(i,t), age=ageOf(value,i);
     const ageId = `age-${view}-${i}-${esc(t)}`;
-    return `<input class="cell${cls(value)}${age?' has-age':''}" data-i="${i}" data-t="${t}" value="${esc(value)}" autocomplete="off" aria-describedby="${ageId}"${value?' data-filled':''}><span class="slot-age" id="${ageId}">${esc(age)}</span><button class="snd ${value?'on':''}" data-card title="Открыть карточку ребёнка">${CARD_ICON}</button><button class="rdx ${value?'on':''}" title="Удалить запись (можно отменить)" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10 11v6M14 11v6"/></svg></button>`;
+    return `<input class="cell${cls(value)}" data-i="${i}" data-t="${t}" value="${esc(value)}" autocomplete="off" aria-describedby="${ageId}"${value?' data-filled':''}><span class="slot-age" id="${ageId}">${esc(age)}</span><button class="snd ${value?'on':''}" data-card title="Открыть карточку ребёнка">${CARD_ICON}</button><button class="rdx ${value?'on':''}" title="Удалить запись (можно отменить)" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10 11v6M14 11v6"/></svg></button>`;
   }
   const prevKey = ymd(addDays(mon,-7));
   const empty = !w || !entries(w).length;
@@ -1214,7 +1219,6 @@ function renderWeek(){
       inp.toggleAttribute('data-filled', filled);
       const age = ageOf(inp.value,+inp.dataset.i);
       $('.slot-age',inp.parentElement).textContent = age;
-      inp.classList.toggle('has-age',!!age);
       inp.parentElement.querySelectorAll('.rdx,.snd').forEach(b => b.classList.toggle('on', filled));
       updateWeekNumbers(); markSame(inp);
     });
@@ -2845,6 +2849,10 @@ function birthdaysHTML(list){
       : `<span class="birthday-link">${content}</span>`;
   }).join('')}</div>`;
 }
+function birthdayDayNote(date){
+  const list = birthdaysBetween(date,date);
+  return list.length ? `<aside class="birthday-note"><b>Заметка дня</b>${birthdaysHTML(list)}</aside>` : '';
+}
 function bindBirthdayLinks(root, beforeOpen){
   $$('[data-birthday-kid]',root).forEach(button => button.onclick = () => {
     if (beforeOpen) beforeOpen();
@@ -3094,7 +3102,7 @@ function openDayInfo(ds){
       <h3 style="margin:0;flex:1;text-align:center">${dn}, ${dShort(d)} ${d.getFullYear()}</h3>
       <button class="btn icon" data-nav="1" title="Следующий день">›</button><button class="btn ghost icon" data-x title="Закрыть">×</button></div>
     ${evs.length ? `<div class="evstrip">${evs.map(e=>`<button class="evchip ${e.off?'off':''}" data-ev="${e.id}">${e.time?esc(e.time)+' · ':''}${esc(e.title)}${e.off?' · приёма нет':''}</button>`).join('')}</div>` : ''}
-    ${birthdaysHTML(birthdaysBetween(ds,ds))}
+    ${birthdayDayNote(ds)}
     <div style="margin-top:12px">${list.length ? `<div class="row" style="margin-bottom:6px"><b>${list.length} ${plural(list.length,'ребёнок','ребёнка','детей')}</b></div>
       <table class="t"><tbody>${list.map(x=>`<tr><td class="muted" style="width:60px">${x.t}</td><td>${esc(x.txt)}</td></tr>`).join('')}</tbody></table>` : '<div class="muted">Занятий нет.</div>'}</div>
     ${(list.length || hasDayCalc(w, i)) && i <= 5 ? `<div class="card dacc" style="margin-top:12px;padding:10px 12px">${dayAccHTML(w, i, canGrid ? key : null)}</div>` : ''}
