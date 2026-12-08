@@ -463,6 +463,20 @@ body.schedule-dragging{cursor:grabbing;-webkit-user-select:none;user-select:none
 .daylist .swr.hasg.g3 .cell{padding-bottom:38px}
 .daylist .rin .kgoal{left:53px;right:52px;bottom:5px;font-size:10.5px}
 .daylist .swr.hasg .cell{padding-top:4px;padding-bottom:30px}
+.slot-age{position:absolute;left:10px;bottom:3px;color:var(--ink2);font-size:11px;line-height:14px;pointer-events:none}
+.slot-age:empty{display:none}
+.daylist .slot-age{left:67px;bottom:5px}
+.swr .cell.has-age{padding-top:5px;padding-bottom:16px}
+.daylist .cell.has-age{padding-bottom:18px}
+.cell.move-src + .slot-age{opacity:.3}
+.birthdays{display:flex;flex-wrap:wrap;gap:4px 12px;margin:10px auto 0;max-width:640px}
+.birthdays .birthday-link{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 6px;border:0;border-radius:8px;background:transparent;color:var(--ink);text-align:left;overflow-wrap:anywhere}
+.birthday-link:hover{background:var(--ev-soft)}
+.birthdays .birthday-link time{white-space:nowrap;color:var(--ink2)}
+.birthdays .birthday-link::before,.birthday-mark,.legend .birthday-mark{width:7px;height:7px;border-radius:50%;background:var(--ev);flex:none}
+.birthdays .birthday-link::before{content:''}
+.ev.birthday{color:var(--ink);border:1px solid var(--ev-ring)}
+.yd .c .birthday-mark{position:absolute;right:2px;bottom:2px;width:5px;height:5px;box-shadow:0 0 0 1px var(--panel);pointer-events:none}
 .kprof{margin-top:14px;display:grid;gap:8px}
 .kprof label{display:grid;gap:4px;font-size:13px;color:var(--muted);font-weight:600}
 .kprof textarea{width:100%;font:inherit;font-size:15px;font-weight:400;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:var(--panel);resize:vertical;min-height:40px}
@@ -662,7 +676,7 @@ nav.tabs button:active svg{transform:scale(.9)}
 <script>
 "use strict";
 const APP_SRC = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
-const APP_VERSION = '2026-12-08.1';
+const APP_VERSION = '2026-12-08.2';
 /* ============ constants & utils ============ */
 const KEY = 'kirill-schedule-app-v1';
 const DAY = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
@@ -1125,10 +1139,17 @@ function renderWeek(){
   if (V.day==null || V.day>=nd){ const ti = dates.findIndex(d=>ymd(d)===tds); V.day = ti>=0 ? ti : 0; }
   const val = (i,t) => (w && w.d[i] && w.d[i][t]) || '';
   const cls = v => v.includes('?') ? ' tent' : '';
+  const ageOf = (value,i) => ageText(kidProfile(parseEntry(value).key)?.dob,dates[i]);
+  function slot(i,t,view){
+    const value=val(i,t), age=ageOf(value,i);
+    const ageId = `age-${view}-${i}-${esc(t)}`;
+    return `<input class="cell${cls(value)}${age?' has-age':''}" data-i="${i}" data-t="${t}" value="${esc(value)}" autocomplete="off" aria-describedby="${ageId}"${value?' data-filled':''}><span class="slot-age" id="${ageId}">${esc(age)}</span><button class="snd ${value?'on':''}" data-card title="Открыть карточку ребёнка">${CARD_ICON}</button><button class="rdx ${value?'on':''}" title="Удалить запись (можно отменить)" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10 11v6M14 11v6"/></svg></button>`;
+  }
   const prevKey = ymd(addDays(mon,-7));
   const empty = !w || !entries(w).length;
   const hasPrev = S.weeks[prevKey] && entries(S.weeks[prevKey]).length;
   const wev = eventsBetween(key, ymd(addDays(mon,6)));
+  const birthdays = birthdaysBetween(key, ymd(addDays(mon,6)));
   const offDay = dates.map(d => eventsOn(ymd(d)).find(e=>e.off));
   const dcls = (d,i) => [ymd(d)===tds?'today':'', offDay[i]?'off':''].join(' ');
   if (V.day === 5) V.satOpen = true;
@@ -1144,6 +1165,7 @@ function renderWeek(){
     <button class="nav" id="wNext" aria-label="Следующая неделя">›</button>
   </div>
   ${wev.length ? `<div class="notes-ev">${wev.map(e=>`<button data-ev="${e.id}" title="${esc(evLine(e))}"><i class="${e.off?'off':''}"></i><span>${esc(evDates(e))}${e.time?', '+esc(e.time):''} · ${esc(e.title)}${e.off?' · приёма нет':''}</span></button>`).join('')}</div>` : ''}
+  ${birthdaysHTML(birthdays)}
   <div class="tools">
     <button id="wCopyTo" ${empty?'disabled':''} title="Скопировать или перенести неделю либо день — выбор в следующем окне"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>Копировать…</button>
     <button id="wShare" title="Отправить расписание недели, дня или ребёнка — выбор в следующем окне"><svg viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg>Отправить…</button>
@@ -1153,10 +1175,10 @@ function renderWeek(){
   <div class="gridwrap desk"><table class="grid"><thead><tr><th class="time"></th>
     ${visibleDates.map(({d,i})=>`<th class="${dcls(d,i)}"><button class="dayhd" data-day="${i}" title="Отправить расписание этого дня">${DAY[i]} ${d.getDate()}</button><span class="cnt" data-cnt="${i}"></span>${offDay[i]?`<span class="offlbl">${esc(offDay[i].title)}</span>`:''}</th>`).join('')}
   </tr></thead><tbody>
-    ${sl.map(t=>`<tr><td class="time">${t}</td>${visibleDates.map(({d,i})=>`<td class="${dcls(d,i)}"><div class="cw swr"><input class="cell${cls(val(i,t))}" data-i="${i}" data-t="${t}" value="${esc(val(i,t))}" autocomplete="off"${val(i,t)?' data-filled':''}><button class="snd ${val(i,t)?'on':''}" data-card title="Открыть карточку ребёнка" tabindex="-1">${CARD_ICON}</button><button class="rdx ${val(i,t)?'on':''}" title="Удалить запись (можно отменить)" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10 11v6M14 11v6"/></svg></button><button class="rdel" tabindex="-1">Удалить</button></div></td>`).join('')}</tr>`).join('')}
+    ${sl.map(t=>`<tr><td class="time">${t}</td>${visibleDates.map(({d,i})=>`<td class="${dcls(d,i)}"><div class="cw swr">${slot(i,t,'grid')}<button class="rdel" tabindex="-1">Удалить</button></div></td>`).join('')}</tr>`).join('')}
   </tbody><tfoot><tr><td class="time">учёт<br>дня</td>${visibleDates.map(({d,i})=>`<td class="dacc ${dcls(d,i)}" data-dacc="${i}"></td>`).join('')}</tr></tfoot></table></div>
   <div class="daytabs" id="dayTabs">${visibleDates.map(({d,i})=>`<button data-i="${i}" class="${i===V.day?'on':''} ${ymd(d)===tds?'today':''}">${DAY[i]} ${d.getDate()}<small data-cnt="${i}"></small></button>`).join('')}</div>
-  <div class="daylist" id="dayList">${sl.map(t=>`<div class="r swr"><div class="rin"><div class="t">${t}</div><input class="cell${cls(val(V.day,t))}" data-i="${V.day}" data-t="${t}" value="${esc(val(V.day,t))}" autocomplete="off"${val(V.day,t)?' data-filled':''}><button class="snd ${val(V.day,t)?'on':''}" data-card title="Открыть карточку ребёнка" tabindex="-1">${CARD_ICON}</button><button class="rdx ${val(V.day,t)?'on':''}" title="Удалить запись (можно отменить)" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10 11v6M14 11v6"/></svg></button></div><button class="rdel" tabindex="-1">Удалить</button></div>`).join('')}</div>
+  <div class="daylist" id="dayList">${sl.map(t=>`<div class="r swr"><div class="rin"><div class="t">${t}</div>${slot(V.day,t,'list')}</div><button class="rdel" tabindex="-1">Удалить</button></div>`).join('')}</div>
   <div class="dfoot"><div class="dfhead"><span class="small muted">Учёт дня · ${DAY[V.day]} ${dates[V.day].getDate()}</span></div><div class="dacc" data-dacc="${V.day}"></div></div>
   <div class="wsum" id="wSum"></div>
   <section>
@@ -1185,7 +1207,17 @@ function renderWeek(){
 
   const cells = $$('.cell', $('#main'));
   cells.forEach(inp => {
-    inp.addEventListener('input', () => { const filled = !!inp.value.trim(); setCell(key, inp.dataset.i, inp.dataset.t, inp.value); inp.classList.toggle('tent', inp.value.includes('?')); inp.toggleAttribute('data-filled', filled); inp.parentElement.querySelectorAll('.rdx,.snd').forEach(b => b.classList.toggle('on', filled)); updateWeekNumbers(); markSame(inp); });
+    inp.addEventListener('input', () => {
+      const filled = !!inp.value.trim();
+      setCell(key, inp.dataset.i, inp.dataset.t, inp.value);
+      inp.classList.toggle('tent', inp.value.includes('?'));
+      inp.toggleAttribute('data-filled', filled);
+      const age = ageOf(inp.value,+inp.dataset.i);
+      $('.slot-age',inp.parentElement).textContent = age;
+      inp.classList.toggle('has-age',!!age);
+      inp.parentElement.querySelectorAll('.rdx,.snd').forEach(b => b.classList.toggle('on', filled));
+      updateWeekNumbers(); markSame(inp);
+    });
     inp.addEventListener('focus', () => markSame(inp));
     // Заполненный слот остаётся обычным полем: его можно поправить сразу.
     inp.addEventListener('blur', () => { $$('.cell.same').forEach(c=>c.classList.remove('same')); refreshDatalist(); });
@@ -1197,8 +1229,9 @@ function renderWeek(){
   });
   $$('#main [data-card]').forEach(b => {
     b.addEventListener('mousedown', e => e.preventDefault());
-    b.onclick = e => { e.stopPropagation(); const inp = $('.cell', b.closest('.swr')), k = parseEntry(inp.value).key; if (k) openKid(k, key, {i:+inp.dataset.i, t:inp.dataset.t}); };
+    b.onclick = e => { e.stopPropagation(); openSlotKid($('.cell', b.closest('.swr')),key); };
   });
+  bindBirthdayLinks($('#main'));
   $$('#main .rdx').forEach(b => {
     b.addEventListener('mousedown', e => e.preventDefault());
     b.onclick = () => { const inp = $('.cell', b.closest('.swr')); deleteEntry(key, +inp.dataset.i, inp.dataset.t); };
@@ -1542,6 +1575,10 @@ function dragScrollDelta(y, height, elapsed){
   const strength=y<edge ? -Math.min(1,Math.max(0,(edge-y)/edge)) : y>height-edge ? Math.min(1,Math.max(0,(y-height+edge)/edge)) : 0;
   return strength*speed*Math.min(32,Math.max(0,elapsed))/1000;
 }
+function openSlotKid(inp,key){
+  const kid = parseEntry(inp.value).key;
+  if (kid) openKid(kid,key,{i:+inp.dataset.i,t:inp.dataset.t});
+}
 function bindTimeMove(inp, key){
   const row=inp.closest('.swr'); let st={phase:'idle'}, suppressClick=false;
   const clearTarget=()=>{
@@ -1584,6 +1621,7 @@ function bindTimeMove(inp, key){
     st.frame=null; if (st.phase!=='dragging') return;
     st.ghost.style.transform='translate3d('+st.px+'px,'+st.py+'px,0) translate(-50%,-50%)';
     const elapsed=st.lastFrame==null ? 16 : time-st.lastFrame; st.lastFrame=time;
+    if (!st.moved) return;
     const delta=dragScrollDelta(st.py,innerHeight,elapsed), before=window.scrollY;
     if (delta) window.scrollBy({top:delta,behavior:'instant'});
     updateTarget(st.px,st.py);
@@ -1597,7 +1635,7 @@ function bindTimeMove(inp, key){
     ghost.setAttribute('aria-hidden','true'); document.body.appendChild(ghost); st.ghost=ghost;
     try { inp.setPointerCapture(st.id); } catch(_){}
     if (navigator.vibrate) navigator.vibrate(12);
-    updateTarget(st.px,st.py); schedule();
+    schedule();
   };
   inp.addEventListener('contextmenu',e=>{if(inp.hasAttribute('data-filled'))e.preventDefault()});
   inp.addEventListener('click',e=>{if(suppressClick){suppressClick=false;e.preventDefault();e.stopImmediatePropagation();}},{capture:true});
@@ -1607,7 +1645,7 @@ function bindTimeMove(inp, key){
     suppressClick=false;
     if (cancelTimeGesture) cancelTimeGesture();
     finish(); cancelTimeGesture=finish; row.classList.add('drag-pending');
-    st={phase:'pending',id:e.pointerId,x:e.clientX,y:e.clientY,px:e.clientX,py:e.clientY,lastY:e.clientY,frame:null,lastFrame:null};
+    st={phase:'pending',id:e.pointerId,x:e.clientX,y:e.clientY,px:e.clientX,py:e.clientY,lastY:e.clientY,frame:null,lastFrame:null,moved:false};
     st.timer=setTimeout(activate,DRAG_CFG.holdMs);
   });
   inp.addEventListener('pointermove',e=>{
@@ -1624,12 +1662,18 @@ function bindTimeMove(inp, key){
     }
     if (st.phase!=='dragging') return;
     if (e.cancelable) e.preventDefault();
+    if (Math.hypot(e.clientX-st.x,e.clientY-st.y)>DRAG_CFG.movePx) st.moved=true;
     schedule();
   });
   inp.addEventListener('pointerup',e=>{
     if (e.pointerId!==st.id) return;
     if (st.phase!=='dragging'){ finish('cancelled'); return; }
     if (e.cancelable) e.preventDefault();
+    if (!st.moved && Math.hypot(e.clientX-st.x,e.clientY-st.y)<=DRAG_CFG.movePx){
+      finish('completed');
+      openSlotKid(inp,key);
+      return;
+    }
     updateTarget(e.clientX,e.clientY);
     st.phase='dropping';
     const target=st.target, fromI=+inp.dataset.i, fromT=inp.dataset.t, toI=target && +target.dataset.i, toT=target && target.dataset.t;
@@ -2237,18 +2281,25 @@ function barChart(el, data, o={}){
     const cx = (L + bw*(+rc.dataset.i) + bw/2) * sc; tip.style.left = Math.min(Math.max(cx, 80), svg.getBoundingClientRect().width - 80) + 'px'; tip.style.top = (y(d.v)*sc - 6) + 'px'; tip.style.opacity = 1; };
   $$('rect[data-i]', svg).forEach(rc => { rc.addEventListener('mouseenter', () => show(rc)); rc.addEventListener('click', () => show(rc)); rc.addEventListener('mouseleave', () => tip.style.opacity = 0); });
 }
+function parseBirthDate(value){
+  if (typeof value!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = pdate(value);
+  return ymd(date)===value ? date : null;
+}
 function ageText(dob, at){
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dob || ''); if (!m) return '';
-  const t = at || today(); let mo = (t.getFullYear() - +m[1]) * 12 + (t.getMonth() + 1 - +m[2]); if (t.getDate() < +m[3]) mo--;
+  const born = parseBirthDate(dob);
+  if (!born) return '';
+  const t = at || today();
+  let mo = (t.getFullYear()-born.getFullYear())*12 + t.getMonth()-born.getMonth();
+  if (t.getDate()<born.getDate()) mo--;
   if (mo < 0) return '';
   const y = Math.floor(mo / 12), r = mo % 12;
   return (y ? `${y} ${plural(y, 'год', 'года', 'лет')}` : '') + (r || !y ? `${y ? ' ' : ''}${r} мес.` : '');
 }
 function kidLine(key){ const p = kidProfile(key) || {}; return [ageText(p.dob), (p.diag || '').trim()].filter(Boolean).join(' · '); }
 function birthDateLabel(value){
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return 'Указать';
-  const date = pdate(value);
-  return ymd(date) === value ? dShort(date)+' '+date.getFullYear() : 'Указать';
+  const date = parseBirthDate(value);
+  return date ? dShort(date)+' '+date.getFullYear() : 'Указать';
 }
 function bindBirthDate(root, key){
   const toggle = $('#dobToggle', root), editor = $('#dobEditor', root);
@@ -2303,7 +2354,7 @@ function bindBirthDate(root, key){
   toggle.onclick = () => {
     if (!editor.hidden){ close(); return; }
     original = kidProfile(key)?.dob || '';
-    const now = today(), saved = birthDateLabel(original)==='Указать' ? now : pdate(original);
+    const now = today(), saved = parseBirthDate(original) || now;
     maxYear = now.getFullYear();
     minYear = Math.min(1900,saved.getFullYear());
     const year = Math.min(saved.getFullYear(),maxYear), month = saved.getMonth()+1;
@@ -2332,10 +2383,12 @@ function bindBirthDate(root, key){
   });
   const saveDate = value => {
     const current = kidProfile(key)?.dob || '';
-    if (current===original && current!==value) setKidProfile(key,'dob',value);
+    const changed = current===original && current!==value;
+    if (changed) setKidProfile(key,'dob',value);
     $('#dobValue', root).textContent = birthDateLabel(kidProfile(key)?.dob || '');
     $('#kLine', root).textContent = kidLine(key);
     close();
+    if (changed && (V.view==='week' || V.view==='cal')) render();
     if (current!==original) toast('Дата обновилась на другом устройстве. Проверьте её и попробуйте ещё раз.');
   };
   $('#dobCancel',editor).onclick = close;
@@ -2761,6 +2814,43 @@ function zipStore(files){
 const evList = () => S.events || (S.events = []);
 const eventsOn = ds => evList().filter(e => e.from <= ds && (e.to||e.from) >= ds);
 const eventsBetween = (a, b) => evList().filter(e => e.from <= b && (e.to||e.from) >= a).sort((x,y)=>x.from.localeCompare(y.from));
+function birthdaysBetween(from, to){
+  const birthdays = [], kids = index();
+  for (const [key, profile] of Object.entries(S.kids || {})){
+    const dob = profile?.dob || '';
+    if (!parseBirthDate(dob)) continue;
+    const child = kids.get(key);
+    for (let year = Math.max(+from.slice(0,4),+dob.slice(0,4)); year <= +to.slice(0,4); year++){
+      const date = year+dob.slice(4);
+      if (date < from || date > to || ymd(pdate(date))!==date) continue;
+      birthdays.push({key:child ? key : '', name:child?.name || key, date, age:year-Number(dob.slice(0,4))});
+    }
+  }
+  return birthdays.sort((a,b)=>a.date.localeCompare(b.date) || a.name.localeCompare(b.name,'ru'));
+}
+function birthdaysByDate(from,to){
+  const dates = new Map();
+  for (const entry of birthdaysBetween(from,to)){
+    if (!dates.has(entry.date)) dates.set(entry.date,[]);
+    dates.get(entry.date).push(entry);
+  }
+  return dates;
+}
+const birthdayLine = b => `День рождения · ${b.name}${b.age?`, ${b.age} ${plural(b.age,'год','года','лет')}`:''}`;
+function birthdaysHTML(list){
+  if (!list.length) return '';
+  return `<div class="birthdays" aria-label="Дни рождения">${list.map(b => {
+    const content = `<time datetime="${b.date}">${dShort(pdate(b.date))}</time><span>${esc(birthdayLine(b))}</span>`;
+    return b.key ? `<button type="button" class="birthday-link" data-birthday-kid="${esc(b.key)}" data-birthday-date="${b.date}">${content}</button>`
+      : `<span class="birthday-link">${content}</span>`;
+  }).join('')}</div>`;
+}
+function bindBirthdayLinks(root, beforeOpen){
+  $$('[data-birthday-kid]',root).forEach(button => button.onclick = () => {
+    if (beforeOpen) beforeOpen();
+    openKid(button.dataset.birthdayKid,ymd(mondayOf(pdate(button.dataset.birthdayDate))));
+  });
+}
 function evDates(e){
   const a = pdate(e.from), b = pdate(e.to||e.from);
   if (a.getTime()===b.getTime()) return dShort(a);
@@ -2915,6 +3005,7 @@ function renderMonth(){
   const cnt = countsByDate();
   let total = 0; for (let d = new Date(first); d <= last; d = addDays(d,1)) total += cnt.get(ymd(d)) || 0;
   const evMonth = eventsBetween(ymd(first), ymd(last));
+  const birthdays = birthdaysByDate(ymd(start),ymd(end));
   let html = DAY.map(d => `<div class="hd">${d}</div>`).join('') + '<div class="hd" style="text-align:center" title="Занятий за неделю">Σ</div>';
   for (let w = new Date(start); w <= end; w = addDays(w,7)){
     let wsum = 0;
@@ -2922,9 +3013,11 @@ function renderMonth(){
       const d = addDays(w,i), ds = ymd(d), n = cnt.get(ds) || 0, evs = eventsOn(ds), off = evs.some(e=>e.off);
       wsum += n;
       const list = n ? dayEntries(d) : [];
+      const born = birthdays.get(ds) || [];
       html += `<div class="mc ${d.getMonth()!==mo-1?'out':''} ${ds===tds?'today':''} ${i>=5?'wkend':''} ${off?'hatch':''}" data-ds="${ds}">
         <div class="mh"><span class="dn">${d.getDate()}</span>${n?`<span class="mn" title="${n} ${plural(n,'ребёнок','ребёнка','детей')}">${n}<span class="zan"> ${plural(n,'ребёнок','ребёнка','детей')}</span></span>`:''}<button class="add" data-add="${ds}" title="Добавить событие">+</button></div>
         ${evs.map(e=>`<div class="ev ${e.off?'off':''}" data-ev="${e.id}" title="${esc(evLine(e))}">${esc((e.time?e.time+' ':'')+e.title)}</div>`).join('')}
+        ${born.map(b=>`<div class="ev birthday" title="${esc(birthdayLine(b))}">${esc(b.name)}</div>`).join('')}
         ${V.calNames && list.length ? `<div class="ml">${list.map(x=>`<div><span>${x.t.slice(0,2)}</span> ${esc(x.txt)}</div>`).join('')}</div>` : ''}
       </div>`;
     }
@@ -2932,6 +3025,7 @@ function renderMonth(){
   }
   $('#main').innerHTML = calHead(monthName(V.calMonth), `<span class="k">${total} ${plural(total,'занятие','занятия','занятий')}</span>`, V.calMonth===monthKey(today()), `<button id="cNames" class="desk-only">${V.calNames?'скрыть имена':'показать имена'}</button>`) +
     `<div class="mgrid">${html}</div>
+    ${birthdaysHTML([...birthdays.values()].flat().filter(b=>b.date>=ymd(first) && b.date<=ymd(last)))}
     ${evMonth.length?`<section class="card"><h3>События месяца</h3><table class="t"><tbody>${evMonth.map(e=>`<tr class="click" data-ev="${e.id}"><td class="nw">${esc(evDates(e))}${e.time?', '+esc(e.time):''}</td><td>${esc(e.title)}${e.off?' <span class="pill">приёма нет</span>':''}</td><td class="muted">${esc(e.note||'')}</td></tr>`).join('')}</tbody></table></section>`:''}
     <div class="hint" style="text-align:center">Нажмите на день — откроется карточка дня. Листать месяцы можно стрелками или свайпом. Σ — занятий за неделю.</div>`;
   const shift = k => { const d = new Date(y, mo-1+k, 1); V.calMonth = monthKey(d); renderMonth(); };
@@ -2939,6 +3033,7 @@ function renderMonth(){
   bindCalHead(() => shift(-1), () => shift(1), defDate, $('.mgrid'));
   $('#cNames').onclick = () => { V.calNames = !V.calNames; renderMonth(); };
   bindCalClicks();
+  bindBirthdayLinks($('#main'));
 }
 function bindCalClicks(){
   $('#main').onclick = e => {
@@ -2952,6 +3047,7 @@ function bindCalClicks(){
 }
 function renderYear(){
   const y = V.calYear, cnt = countsByDate(), tds = ymd(today());
+  const birthdays = birthdaysByDate(y+'-01-01',y+'-12-31');
   const q = n => !n ? '' : n<=4 ? 'q1' : n<=7 ? 'q2' : n<=9 ? 'q3' : 'q4';
   let total = 0, months = '';
   for (let mo=0; mo<12; mo++){
@@ -2960,7 +3056,8 @@ function renderYear(){
     for (let d = new Date(first); d <= last; d = addDays(d,1)){
       const ds = ymd(d), n = cnt.get(ds) || 0, evs = eventsOn(ds), off = evs.some(e=>e.off);
       ms += n;
-      cells += `<div class="c ${off?'off hatch':q(n)} ${evs.length?'hasev':''} ${ds===tds?'td':''} ${n?'has':''}" data-ds="${ds}"><span class="yn">${d.getDate()}</span>${n?`<span class="yc">${n}</span>`:''}</div>`;
+      const born = birthdays.get(ds);
+      cells += `<div class="c ${off?'off hatch':q(n)} ${evs.length?'hasev':''} ${ds===tds?'td':''} ${n?'has':''}" data-ds="${ds}"${born?` title="${esc(born.map(birthdayLine).join(' · '))}"`:''}><span class="yn">${d.getDate()}</span>${n?`<span class="yc">${n}</span>`:''}${born?'<span class="birthday-mark" aria-hidden="true"></span>':''}</div>`;
     }
     total += ms;
     const ne = eventsBetween(ymd(first), ymd(last)).length;
@@ -2969,7 +3066,7 @@ function renderYear(){
   const evYear = eventsBetween(y+'-01-01', y+'-12-31');
   $('#main').innerHTML = calHead(String(y), `<span class="k">${total} ${plural(total,'занятие','занятия','занятий')}</span>`, y===today().getFullYear()) + `
     <div class="legend" style="margin-top:12px"><span>Цифра в клетке — сколько детей было в этот день. Цвет:</span><span><i class="q1" style="background:var(--q1)"></i>1–4</span><span><i style="background:var(--q2)"></i>5–7</span><span><i style="background:var(--q3)"></i>8–9</span><span><i style="background:var(--q4)"></i>10+</span>
-      <span><i style="background:none;box-shadow:inset 0 0 0 2px var(--ev-ring)"></i>событие</span><span><i style="background:var(--off-bg2)"></i>приёма нет</span></div>
+      <span><i style="background:none;box-shadow:inset 0 0 0 2px var(--ev-ring)"></i>событие</span><span><i style="background:var(--off-bg2)"></i>приёма нет</span>${birthdays.size?'<span><i class="birthday-mark"></i>день рождения</span>':''}</div>
     <div class="ygrid">${months}</div>
     <section class="card"><div class="row"><h3 style="margin:0">События ${y}</h3></div>
       ${evYear.length?`<table class="t" style="margin-top:8px"><tbody>${evYear.map(e=>`<tr class="click" data-ev="${e.id}"><td class="nw">${esc(evDates(e))}${e.time?', '+esc(e.time):''}</td><td>${esc(e.title)}${e.off?' <span class="pill">приёма нет</span>':''}</td><td class="muted">${esc(e.note||'')}</td></tr>`).join('')}</tbody></table>`:'<div class="muted small" style="margin-top:6px">Пока нет. Добавьте, например, конференцию или новогодние выходные кнопкой «+ Событие».</div>'}
@@ -2981,7 +3078,7 @@ function renderYear(){
   $('.ygrid').onmousemove = e => {
     const c = e.target.closest('.c[data-ds]'); if (!c){ tip.style.opacity = 0; return; }
     const d = pdate(c.dataset.ds), n = cnt.get(c.dataset.ds) || 0, evs = eventsOn(c.dataset.ds);
-    tip.innerHTML = `<b>${DAY[(d.getDay()+6)%7]}, ${dShort(d)}</b><br>${n ? n+' '+plural(n,'ребёнок','ребёнка','детей') : 'занятий нет'}${evs.map(x=>'<br>• '+esc(evShort(x))).join('')}`;
+    tip.innerHTML = `<b>${DAY[(d.getDay()+6)%7]}, ${dShort(d)}</b><br>${n ? n+' '+plural(n,'ребёнок','ребёнка','детей') : 'занятий нет'}${evs.map(x=>'<br>• '+esc(evShort(x))).join('')}${(birthdays.get(c.dataset.ds)||[]).map(b=>'<br>'+esc(birthdayLine(b))).join('')}`;
     tip.style.left = Math.min(e.clientX+12, innerWidth-290)+'px'; tip.style.top = (e.clientY+14)+'px'; tip.style.opacity = 1;
   };
   $('.ygrid').onmouseleave = () => tip.style.opacity = 0;
@@ -2997,6 +3094,7 @@ function openDayInfo(ds){
       <h3 style="margin:0;flex:1;text-align:center">${dn}, ${dShort(d)} ${d.getFullYear()}</h3>
       <button class="btn icon" data-nav="1" title="Следующий день">›</button><button class="btn ghost icon" data-x title="Закрыть">×</button></div>
     ${evs.length ? `<div class="evstrip">${evs.map(e=>`<button class="evchip ${e.off?'off':''}" data-ev="${e.id}">${e.time?esc(e.time)+' · ':''}${esc(e.title)}${e.off?' · приёма нет':''}</button>`).join('')}</div>` : ''}
+    ${birthdaysHTML(birthdaysBetween(ds,ds))}
     <div style="margin-top:12px">${list.length ? `<div class="row" style="margin-bottom:6px"><b>${list.length} ${plural(list.length,'ребёнок','ребёнка','детей')}</b></div>
       <table class="t"><tbody>${list.map(x=>`<tr><td class="muted" style="width:60px">${x.t}</td><td>${esc(x.txt)}</td></tr>`).join('')}</tbody></table>` : '<div class="muted">Занятий нет.</div>'}</div>
     ${(list.length || hasDayCalc(w, i)) && i <= 5 ? `<div class="card dacc" style="margin-top:12px;padding:10px 12px">${dayAccHTML(w, i, canGrid ? key : null)}</div>` : ''}
@@ -3006,6 +3104,7 @@ function openDayInfo(ds){
       ${canGrid ? '<button class="btn pri" data-open>Открыть в неделе</button>' : ''}
     </div>`, 520);
   const el = m.el;
+  bindBirthdayLinks(el,() => m.close());
   $$('[data-nav]', el).forEach(b => b.onclick = () => { m.close(); openDayInfo(ymd(addDays(d, +b.dataset.nav))); });
   bindDayCalcButtons(el, () => m.close());
   $$('[data-ev]', el).forEach(b => b.onclick = () => { m.close(); openEvent(evList().find(e=>e.id===b.dataset.ev)); });
