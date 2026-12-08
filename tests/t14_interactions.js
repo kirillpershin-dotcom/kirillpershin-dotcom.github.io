@@ -24,7 +24,7 @@ const context = {
   Uint8Array, ArrayBuffer, TextDecoder, TextEncoder, Blob:class {}, URL:{createObjectURL(){return '';},revokeObjectURL(){}}
 };
 context.window = context;
-vm.runInNewContext(script + '\nglobalThis.__appTest={toast,nextSessionIndex,updateHomeClock,parseEntry,compile,dayFormula,calcWeek,slotMovePlan,ghFetch,kidMovePlan,openKidMove,openSend,openKid,renderWeek,renderStats,V,setState:x=>{S=x;dirty();}};', context, {filename:'index.html'});
+vm.runInNewContext(script + '\nglobalThis.__appTest={toast,nextSessionIndex,updateHomeClock,parseEntry,compile,dayFormula,calcWeek,slotMovePlan,ghFetch,kidMovePlan,openKidMove,openSend,openKid,renderWeek,renderMonth,renderYear,openDayInfo,birthdaysBetween,renderStats,V,setState:x=>{S=x;dirty();}};', context, {filename:'index.html'});
 const app = context.__appTest;
 
 let passed = 0;
@@ -188,6 +188,30 @@ test('суббота сворачивается на телефоне без у�
   context.matchMedia=()=>({matches:false});
   node('#wSaturday').onclick(); assert.equal(app.V.day,2); assert.ok(node('#main').innerHTML.includes('data-day="5"'));
   node('#wSaturday').onclick(); assert.ok(!node('#main').innerHTML.includes('data-day="5"'));
+});
+test('неделя показывает возраст на дату занятия, календарь — дни рождения из профиля', () => {
+  const state=fixture();
+  state.kids={аня:{dob:'2020-11-25'},боря:{dob:'2020-11-29'},вера:{dob:'2020-02-29'},архив:{dob:'2005-01-01'},ошибка:{dob:'2021-02-29'}};
+  app.setState(state); Object.assign(app.V,{view:'week',week:'2026-11-23',day:2,calMonth:'2026-11',calYear:2026});
+  app.renderWeek();
+  let html=node('#main').innerHTML;
+  assert.match(html,/id="age-grid-0-09:00">5 лет 11 мес\./);
+  assert.match(html,/id="age-list-2-10:00">6 лет/);
+  assert.ok(html.includes('День рождения · Боря, 6 лет'));
+  app.renderMonth();
+  html=node('#main').innerHTML;
+  assert.match(html,/data-ds="2026-11-25"[^]*?class="ev birthday" title="День рождения · Аня, 6 лет"/);
+  context.requestAnimationFrame=()=>1;
+  app.renderYear();
+  assert.match(node('#main').innerHTML,/data-ds="2026-11-25" title="День рождения · Аня, 6 лет"[^]*?class="birthday-mark"/);
+  app.openDayInfo('2026-11-29');
+  assert.ok(node('dialog').innerHTML.includes('День рождения · Боря, 6 лет'));
+  assert.ok(node('dialog').innerHTML.includes('Занятий нет'));
+  assert.equal(app.birthdaysBetween('2027-02-28','2027-03-01').length,0);
+  assert.equal(app.birthdaysBetween('2028-02-29','2028-02-29')[0].name,'Вера');
+  assert.equal(app.birthdaysBetween('2019-11-25','2019-11-29').length,0);
+  assert.equal(app.birthdaysBetween('2026-12-28','2027-01-03')[0].date,'2027-01-01');
+  assert.equal(state.events.length,0);
 });
 test('снятие галочки переносит только выбранные дни и сохраняет результат', () => {
   const s=fixture(), saved=new Map(); app.setState(s); context.scrollTo=()=>{}; context.localStorage.setItem=(k,v)=>saved.set(k,v);
