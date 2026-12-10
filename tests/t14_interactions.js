@@ -19,12 +19,12 @@ const document = {
 const context = {
   console, document, window:null, navigator:{userAgent:'',platform:'',maxTouchPoints:0}, location:{protocol:'file:'},
   localStorage:{getItem(){return null;},setItem(){},removeItem(){}}, sessionStorage:{getItem(){return null;},setItem(){},removeItem(){}},
-  matchMedia(){ return {matches:false}; }, addEventListener(){}, setTimeout(){ return 1; }, clearTimeout(){}, setInterval(){}, clearInterval(){},
+  matchMedia(){ return {matches:false}; }, scrollTo(){}, addEventListener(){}, setTimeout(){ return 1; }, clearTimeout(){}, setInterval(){}, clearInterval(){},
   confirm(){ return false; }, alert(){}, Date, Math, JSON, String, Number, Object, Array, Set, Map, RegExp, Error, Promise,
   Uint8Array, ArrayBuffer, TextDecoder, TextEncoder, Blob:class {}, URL:{createObjectURL(){return '';},revokeObjectURL(){}}
 };
 context.window = context;
-vm.runInNewContext(script + '\nglobalThis.__appTest={toast,nextSessionIndex,updateHomeClock,parseEntry,compile,dayFormula,calcWeek,slotMovePlan,ghFetch,kidMovePlan,openKidMove,openSend,openKid,renderWeek,renderMonth,renderYear,openDayInfo,birthdaysBetween,renderStats,mergeData,localPayload,initStamp,V,setState:x=>{S=x;dirty();}};', context, {filename:'index.html'});
+vm.runInNewContext(script + '\nglobalThis.__appTest={toast,nextSessionIndex,updateHomeClock,parseEntry,compile,dayFormula,calcWeek,slotMovePlan,ghFetch,kidMovePlan,openKidMove,openSend,openKid,renderWeek,renderMonth,renderYear,openDayInfo,birthdaysBetween,renderStats,renderHome,freeSlots,freeMove,openFreeMove,mergeData,localPayload,initStamp,V,setState:x=>{S=x;dirty();}};', context, {filename:'index.html'});
 const app = context.__appTest;
 
 let passed = 0;
@@ -120,11 +120,11 @@ test('отправка предлагает детей только выбран
   node('#sNext').onclick(); assert.equal(node('#sKid').value,'вера'); assert.ok(!node('#sOpts').innerHTML.includes('Аня'));
   node('#sNext').onclick(); assert.equal(node('#sCp').disabled,true); assert.ok(node('#sOpts').innerHTML.includes('занятий нет'));
 });
-test('в карточке действия выше одинаково оформленных счётчиков', () => {
+test('в карточке счётчики и частые действия выше свёрнутых разделов', () => {
   document.body.style.overflow='auto';
   app.setState(fixture()); app.openKid('аня','2026-11-23');
   const h=node('dialog').innerHTML;
-  assert.ok(h.indexOf('id="kActions"')<h.indexOf('class="kstats"')); assert.ok(h.indexOf('class="kstats"')<h.indexOf('id="kProf"'));
+  assert.ok(h.indexOf('class="kstats"')<h.indexOf('id="kActions"')); assert.ok(h.indexOf('class="kstats"')<h.indexOf('id="kProf"'));
   assert.ok(h.indexOf('id="dobToggle"')<h.indexOf('id="kActions"'));
   assert.ok(node('#kActions').innerHTML.includes('id="kMove"')); assert.ok(node('#kActions').innerHTML.includes('id="kSend"'));
   assert.ok(node('dialog').className.includes('kid-sheet')); assert.equal(document.body.style.overflow,'hidden');
@@ -138,7 +138,7 @@ test('отметка совместного ведения сохраняетс�
   node('#kpOt').onchange({target:{checked:true}});
   assert.equal(state.kids.аня.ot,'yes');
   assert.ok(state.kids.аня.ut.ot>0);
-  assert.match(node('#kLine').textContent,/С эрготерапевтом/);
+  assert.match(node('#kLine').innerHTML,/ot-badge/);
   assert.match(node('#main').innerHTML,/С эрготерапевтом/);
   const local=JSON.parse(JSON.stringify(app.localPayload()));
   const old={...local,kids:{аня:{goal:'Цель',ut:{goal:1}}}};
@@ -150,8 +150,40 @@ test('отметка совместного ведения сохраняетс�
   assert.ok(node('dialog').innerHTML.includes('id="kpOt" checked'));
   node('#kpOt').onchange({target:{checked:false}});
   assert.equal(state.kids.аня.ot,'');
-  assert.ok(!node('#kLine').textContent.includes('С эрготерапевтом'));
+  assert.ok(!node('#kLine').innerHTML.includes('ot-badge'));
   node('dialog').events.click({target:{closest:()=>true}});
+});
+test('ЭТ виден в расписании и фильтры списков сохраняют общую статистику', () => {
+  const RealDate=context.Date;
+  context.Date=class extends Date {constructor(...a){super(...(a.length?a:[2026,10,28,12]));}};
+  try {
+    const state=fixture();state.kids={аня:{ot:'yes',dob:'2020-01-01'}};app.setState(state);
+    Object.assign(app.V,{week:'2026-11-23',day:0,view:'week',otFilter:'all'});
+    app.renderWeek();
+    assert.match(node('#main').innerHTML,/id="age-list-0-09:00"[^]*?ot-badge/);
+    assert.ok(node('#main').innerHTML.includes('class="daylist compact"'));
+    node('#wCompact').onclick(); assert.equal(state.settings.compactSchedule,false);
+    assert.ok(node('#main').innerHTML.includes('class="daylist" id="dayList"'));
+    assert.ok(!node('#main').innerHTML.includes('placeholder="Свободно"'));
+    app.V.homeDay='2026-11-23';app.renderHome();assert.match(node('#main').innerHTML,/data-kid="аня"[^]*?ot-badge/);
+    app.V.period='all';app.V.otFilter='ot';app.renderStats();
+    assert.ok(node('#main').innerHTML.includes('data-kid="аня"'));assert.ok(!node('#main').innerHTML.includes('data-kid="боря"'));
+    const summary=node('#main').innerHTML.match(/Всего занятий<\/div><div class="val">[^<]+/)[0];
+    app.V.otFilter='solo';app.renderStats();assert.ok(!node('#main').innerHTML.includes('data-kid="аня"'));assert.ok(node('#main').innerHTML.includes('data-kid="боря"'));
+    assert.ok(node('#main').innerHTML.includes(summary));
+  }finally{context.Date=RealDate;app.V.otFilter='all';app.V.homeDay=null;}
+});
+test('свободные интервалы пропускают занятые и выходные, переносят между неделями только после выбора', () => {
+  const RealDate=context.Date;context.Date=class extends Date{constructor(...a){super(...(a.length?a:[2026,10,27,12]));}};
+  try {
+    const w='2026-11-23',n='2026-11-30',state={settings:{days:5,from:9,to:12,template:[]},events:[{id:'off',from:n,to:n,off:true}],weeks:{[w]:{d:{4:{'12:00':'Аня 3/10'}},calc:[]},[n]:{d:{1:{'09:00':'Боря'}},calc:[]}}};app.setState(state);app.initStamp();
+    const options=app.freeSlots(w,4,'12:00');assert.equal(options[0].week,n);assert.equal(options[0].i,1);assert.equal(options[0].t,'10:00');
+    const target=options[0];const before=JSON.stringify(state);assert.equal(app.freeMove(w,4,'12:00','Не та запись',target),false);assert.equal(JSON.stringify(state),before);
+    state.weeks[n].d[1]['10:00']='Вера';assert.equal(app.freeMove(w,4,'12:00','Аня 3/10',target),false);delete state.weeks[n].d[1]['10:00'];
+    assert.equal(app.freeMove(w,4,'12:00','Аня 3/10',target),true);assert.equal(state.weeks[n].d[1]['10:00'],'Аня 3/10');assert.ok(!state.weeks[w]?.d[4]?.['12:00']);
+    assert.equal(app.freeMove(w,4,'12:00','Аня 3/10',target),false);
+    node('.toast-action').onclick();assert.equal(state.weeks[w].d[4]['12:00'],'Аня 3/10');assert.ok(!state.weeks[n].d[1]['10:00']);assert.equal(state.weeks[n].d[1]['09:00'],'Боря');
+  }finally{context.Date=RealDate;}
 });
 test('три колёсика сохраняют только подтверждённую дату и корректируют дни високосного года', () => {
   const state=fixture(); state.kids={аня:{dob:'2020-02-29'}};
@@ -218,8 +250,8 @@ test('неделя показывает возраст на дату занят�
   app.setState(state); Object.assign(app.V,{view:'week',week:'2026-11-23',day:2,calMonth:'2026-11',calYear:2026});
   app.renderWeek();
   let html=node('#main').innerHTML;
-  assert.match(html,/id="age-grid-0-09:00">5 лет 11 мес\./);
-  assert.match(html,/id="age-list-2-10:00">6 лет/);
+  assert.match(html,/id="age-grid-0-09:00"><span class="age-text">5 лет 11 мес\./);
+  assert.match(html,/id="age-list-2-10:00"><span class="age-text">6 лет/);
   assert.ok(html.includes('День рождения · Боря, 6 лет'));
   app.renderMonth();
   html=node('#main').innerHTML;

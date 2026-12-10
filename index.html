@@ -656,6 +656,22 @@ nav.tabs button:active svg{transform:scale(.9)}
   .nav:active,.tools button:active,.daytabs button:active,.hks:active,.hsb:active,.htile:active,.btn:active,.hmain:active{transform:none}
   nav.tabs button:active svg{transform:none}
 }
+/* Компактное расписание и совместное ведение */
+.ot-badge{display:inline-flex;align-items:center;justify-content:center;flex:none;white-space:nowrap;border-radius:5px;padding:1px 5px;background:var(--accent-soft);color:var(--accent);font-size:10px;font-weight:700;line-height:16px;vertical-align:middle}
+.slot-age{display:flex;align-items:center;gap:4px;min-width:0;max-width:42%;padding-inline:2px 4px}.slot-age .age-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.slot-age .age-text:empty{display:none}
+.kline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.kline:empty{display:none}
+.density-toggle{display:none}.ot-filters{margin-top:10px}
+.ot-filters button{white-space:normal;min-height:40px;font-size:13px}
+.kstats{gap:6px}.kstats div{border:0;padding:10px 4px;min-width:0}.kstats b{font-size:24px}.kstats span{font-size:11px}
+.k-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.k-actions .btn{min-height:44px;white-space:normal;padding:8px;min-width:0}
+.k-actions #kFree{grid-column:1/-1}.kid-sheet .kprof{margin-top:8px}
+.free-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.free-options button{text-align:left;min-height:56px;white-space:normal;display:grid;gap:2px}.free-options button b{font-size:16px}
+@media(max-width:760px){
+  .density-toggle{display:flex;justify-content:flex-end;margin-top:6px}.density-toggle button{min-height:34px;font-size:12px;color:var(--ink2)}
+  .daylist .rin{display:flex;gap:2px}.daylist .t{flex:none;width:50px}.daylist .slot-age{max-width:34%}.daylist .snd.on{flex:none;width:38px;margin:0}.daylist .rdx{flex:none}
+  .daylist.compact .r,.daylist.compact .rin{min-height:44px}.daylist.compact .cell{min-height:44px;padding:5px 3px 5px 6px}.daylist.compact .snd.on{height:44px}.daylist.compact .cell::placeholder{font-size:12px;color:var(--muted);opacity:.65}
+  .daylist.compact .r:not(:last-child){border-bottom-color:var(--line2)}
+}
 </style>
 </head>
 <body>
@@ -680,7 +696,7 @@ nav.tabs button:active svg{transform:scale(.9)}
 <script>
 "use strict";
 const APP_SRC = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
-const APP_VERSION = '2026-12-10.1';
+const APP_VERSION = '2026-12-10.2';
 /* ============ constants & utils ============ */
 const KEY = 'kirill-schedule-app-v1';
 const DAY = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
@@ -733,7 +749,7 @@ function toast(msg, act){
 const SEED = JSON.parse(document.getElementById('seed').textContent);
 const OLD_TPL = [{name:'Сумма 1',f:'2600*N'},{name:'Сумма 2',f:'N*1600'},{name:'Итог',f:'A+B-135000'}];
 const NEW_TPL = [{name:'Сумма 1',f:'2600*N'},{name:'Сумма 2',f:'N*1600'},{name:'Суббота',f:'3000*СБ'},{name:'Итог',f:'A+B+C-135000'}];
-const DEFAULTS = { from: 9, to: 20, days: 6, satRate: 3000, template: clone(NEW_TPL), lastExport: null };
+const DEFAULTS = { compactSchedule:true, from: 9, to: 20, days: 6, satRate: 3000, template: clone(NEW_TPL), lastExport: null };
 function migrate(){
   const st = S.settings;
   if (!st.satV){
@@ -932,8 +948,7 @@ function tidyWeek(key){
   for (const i in w.d) if (!Object.keys(w.d[i]).length) delete w.d[i];
   if (!entries(w).length && !w.notes && !w.calcEdited && !w.dcalc && w.n==null) delete S.weeks[key];
 }
-function setCell(key, i, t, val){
-  val = String(val||'').replace(/\s+/g,' ').trim();
+function writeCell(key, i, t, val){
   if (!val){ const w = S.weeks[key]; if (w && w.d[i]) delete w.d[i][t]; tidyWeek(key); }
   else {
     const w = ensureWeek(key); (w.d[i] || (w.d[i]={}))[t] = val;
@@ -942,8 +957,8 @@ function setCell(key, i, t, val){
       toast('В учёт недели добавлена строка «Суббота» ('+fmtNum(S.settings.satRate)+' × детей)');
     }
   }
-  dirty(); save();
 }
+function setCell(key, i, t, val){ writeCell(key,i,t,String(val||'').replace(/\s+/g,' ').trim()); dirty(); save(); }
 
 /* ============ view state ============ */
 const MOTION = Object.freeze({enterMs:200, exitMs:150, easing:'cubic-bezier(.2,.8,.2,1)'});
@@ -957,7 +972,7 @@ function enterMotion(el, direction=0){
   const done=()=>{ if (el._motion===animation) el._motion=null; };
   animation.finished.then(done,done);
 }
-const V = { accWeek:null, cal:'month', calMonth:null, calYear:null, calNames:true, view:'home', week:null, day:null, kid:null, kidWeek:null, period:'all', kidQuery:'', kidAll:false, homeDay:null };
+const V = { otFilter:'all', accWeek:null, cal:'month', calMonth:null, calYear:null, calNames:true, view:'home', week:null, day:null, kid:null, kidWeek:null, period:'all', kidQuery:'', kidAll:false, homeDay:null };
 function defaultWeek(){ const t = today(); const m = mondayOf(t); return ymd(t.getDay()===0||t.getDay()===6 ? addDays(m,7) : m); }
 V.week = defaultWeek();
 function go(view, opts={}){
@@ -1088,7 +1103,7 @@ function renderHome(){
     ${birthdayDayNote(ymd(d0))}
     ${autoNext ? '<div class="small muted">На сегодня занятия уже закончились</div>' : ''}
     <div class="row" style="margin-top:6px"><span class="small muted">${list.length ? list.length + ' ' + plural(list.length,'занятие','занятия','занятий') : 'Занятий нет'}</span>${V.homeDay ? '<span class="sp"></span><button class="btn ghost" id="hToday">К сегодняшнему дню</button>' : ''}${list.length ? `<span class="hsendg"><button class="hsb" id="hSendDay" title="Отправить расписание дня"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg><span>День</span></button><button class="hsb" id="hSendWeek" title="Отправить расписание недели"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg><span>Неделя</span></button></span>` : ''}</div>
-    ${list.length ? `<div class="hlist" data-date="${ymd(d0)}"><div class="hnow" id="homeNow" hidden></div>${list.map((x, n) => `<div class="hr${n === nextIdx ? ' nx' : ''}" data-time="${x.t}"><button class="hmain" data-kid="${esc(x.key)}"><span class="ht">${x.t}</span><span class="hn"><span>${esc(x.txt)}</span></span></button>${x.key ? `<button class="hks" data-ks="${esc(x.key)}" title="Отправить расписание ребёнка" aria-label="Отправить расписание: ${esc(x.txt)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg></button>` : ''}</div>`).join('')}</div>` : '<div class="muted small" style="padding:8px 0">На этот день занятий нет</div>'}
+    ${list.length ? `<div class="hlist" data-date="${ymd(d0)}"><div class="hnow" id="homeNow" hidden></div>${list.map((x, n) => `<div class="hr${n === nextIdx ? ' nx' : ''}" data-time="${x.t}"><button class="hmain" data-kid="${esc(x.key)}" data-session-time="${esc(x.t)}"><span class="ht">${x.t}</span><span class="hn"><span>${esc(x.txt)} ${otBadge(x.key)}</span></span></button>${x.key ? `<button class="hks" data-ks="${esc(x.key)}" title="Отправить расписание ребёнка" aria-label="Отправить расписание: ${esc(x.txt)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg></button>` : ''}</div>`).join('')}</div>` : '<div class="muted small" style="padding:8px 0">На этот день занятий нет</div>'}
     <div class="row" style="margin-top:8px"><span class="sp"></span><button class="btn ghost" id="hWeek">Открыть ${wIsCur ? 'неделю' : 'следующую неделю'} ›</button></div>
   </section>
   <section class="htiles">
@@ -1113,7 +1128,7 @@ function renderHome(){
   $('#hNext').onclick = () => moveDay(1);
   if ($('#hToday')) $('#hToday').onclick = () => { V.homeDay = null; renderHome(); enterMotion($('.hday')); };
   $('#hWeek').onclick = () => go('week', {week: wk, day: null});
-  $$('#main [data-kid]').forEach(b => b.onclick = () => { if (b.dataset.kid) openKid(b.dataset.kid, dWeek); });
+  $$('#main [data-kid]').forEach(b => b.onclick = () => { if (b.dataset.kid) openKid(b.dataset.kid, dWeek, {i:dIdx,t:b.dataset.sessionTime}); });
   $$('#main [data-ks]').forEach(b => b.onclick = () => openSend({mode: 'kid', kid: b.dataset.ks, week: dWeek}));
   if ($('#hSendDay')){ $('#hSendDay').onclick = () => openSend({mode: 'day', week: dWeek, day: dIdx}); $('#hSendWeek').onclick = () => openSend({mode: 'week', week: dWeek}); }
   $$('#main [data-ev]').forEach(b => b.onclick = () => openEvent(evList().find(e => e.id === b.dataset.ev)));
@@ -1145,11 +1160,12 @@ function renderWeek(){
   if (V.day==null || V.day>=nd){ const ti = dates.findIndex(d=>ymd(d)===tds); V.day = ti>=0 ? ti : 0; }
   const val = (i,t) => (w && w.d[i] && w.d[i][t]) || '';
   const cls = v => v.includes('?') ? ' tent' : '';
-  const ageOf = (value,i) => ageText(kidProfile(parseEntry(value).key)?.dob,dates[i]);
+  const slotMeta = (value,i) => { const kid=parseEntry(value).key, age=ageText(kidProfile(kid)?.dob,dates[i]); return (age?'<span class="age-text">'+esc(age)+'</span>':'')+otBadge(kid); };
+  const compact = S.settings.compactSchedule!==false;
   function slot(i,t,view){
-    const value=val(i,t), age=ageOf(value,i);
+    const value=val(i,t);
     const ageId = `age-${view}-${i}-${esc(t)}`;
-    return `<input class="cell${cls(value)}" data-i="${i}" data-t="${t}" value="${esc(value)}" autocomplete="off" aria-describedby="${ageId}"${value?' data-filled':''}><span class="slot-age" id="${ageId}">${esc(age)}</span><button class="snd ${value?'on':''}" data-card title="Открыть карточку ребёнка">${CARD_ICON}</button><button class="rdx ${value?'on':''}" title="Удалить запись (можно отменить)" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10 11v6M14 11v6"/></svg></button>`;
+    return `<input class="cell${cls(value)}" data-i="${i}" data-t="${t}" value="${esc(value)}" autocomplete="off" aria-describedby="${ageId}"${compact&&view==='list'?' placeholder="Свободно"':''}${value?' data-filled':''}><span class="slot-age" id="${ageId}">${slotMeta(value,i)}</span><button class="snd ${value?'on':''}" data-card title="Открыть карточку ребёнка">${CARD_ICON}</button><button class="rdx ${value?'on':''}" title="Удалить запись (можно отменить)" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10 11v6M14 11v6"/></svg></button>`;
   }
   const prevKey = ymd(addDays(mon,-7));
   const empty = !w || !entries(w).length;
@@ -1184,7 +1200,8 @@ function renderWeek(){
     ${sl.map(t=>`<tr><td class="time">${t}</td>${visibleDates.map(({d,i})=>`<td class="${dcls(d,i)}"><div class="cw swr">${slot(i,t,'grid')}<button class="rdel" tabindex="-1">Удалить</button></div></td>`).join('')}</tr>`).join('')}
   </tbody><tfoot><tr><td class="time">учёт<br>дня</td>${visibleDates.map(({d,i})=>`<td class="dacc ${dcls(d,i)}" data-dacc="${i}"></td>`).join('')}</tr></tfoot></table></div>
   <div class="daytabs" id="dayTabs">${visibleDates.map(({d,i})=>`<button data-i="${i}" class="${i===V.day?'on':''} ${ymd(d)===tds?'today':''}">${DAY[i]} ${d.getDate()}<small data-cnt="${i}"></small></button>`).join('')}</div>
-  <div class="daylist" id="dayList">${sl.map(t=>`<div class="r swr"><div class="rin"><div class="t">${t}</div>${slot(V.day,t,'list')}</div><button class="rdel" tabindex="-1">Удалить</button></div>`).join('')}</div>
+  <div class="density-toggle"><button class="btn ghost" id="wCompact" aria-pressed="${compact}">Компактный вид · ${compact?'Вкл':'Выкл'}</button></div>
+  <div class="daylist${compact?' compact':''}" id="dayList">${sl.map(t=>`<div class="r swr"><div class="rin"><div class="t">${t}</div>${slot(V.day,t,'list')}</div><button class="rdel" tabindex="-1">Удалить</button></div>`).join('')}</div>
   <div class="dfoot"><div class="dfhead"><span class="small muted">Учёт дня · ${DAY[V.day]} ${dates[V.day].getDate()}</span></div><div class="dacc" data-dacc="${V.day}"></div></div>
   <div class="wsum" id="wSum"></div>
   <section>
@@ -1201,6 +1218,7 @@ function renderWeek(){
   $('#wN').onclick = () => go('acc', {accWeek: key, accMonth: weekMonth(key)});
   $('#wShare').onclick = () => openSend({mode:'week', week:key, day:V.day});
   $('#wCopyTo').onclick = () => openCopy();
+  $('#wCompact').onclick = () => { S.settings.compactSchedule=!compact; persist(); renderWeek(); $('#wCompact').focus({preventScroll:true}); };
   $$('#main [data-ev]').forEach(b => b.onclick = () => openEvent(evList().find(e=>e.id===b.dataset.ev)));
   $$('#main .dayhd').forEach(b => b.onclick = () => openSend({mode:'day', week:key, day:+b.dataset.day}));
   $$('#dayTabs [data-i]').forEach(b => b.onclick = () => {
@@ -1218,8 +1236,7 @@ function renderWeek(){
       setCell(key, inp.dataset.i, inp.dataset.t, inp.value);
       inp.classList.toggle('tent', inp.value.includes('?'));
       inp.toggleAttribute('data-filled', filled);
-      const age = ageOf(inp.value,+inp.dataset.i);
-      $('.slot-age',inp.parentElement).textContent = age;
+      $('.slot-age',inp.parentElement).innerHTML = slotMeta(inp.value,+inp.dataset.i);
       inp.parentElement.querySelectorAll('.rdx,.snd').forEach(b => b.classList.toggle('on', filled));
       updateWeekNumbers(); markSame(inp);
     });
@@ -1574,6 +1591,54 @@ function moveEntry(key, fromI, fromT, toI, toT){
     <div class="row" style="justify-content:flex-end"><button class="btn ghost" data-x>Отмена</button><button class="btn pri" id="moveReplace">Заменить</button></div>`,480,{sheet:true,title:'Подтверждение замены занятия'});
   let confirmed=false;
   $('#moveReplace',m.el).onclick=()=>{ if(confirmed || !m.el.isConnected)return; confirmed=true; m.close(); commit(); };
+}
+function freeSlots(key, i, time, now=new Date()){
+  const sourceDate=ymd(addDays(pdate(key),i)), todayDs=ymd(now);
+  const start=sourceDate>todayDs?sourceDate:todayDs;
+  const afterTime=sourceDate===start?time:'';
+  const clock=pad(now.getHours())+':'+pad(now.getMinutes());
+  const result=[];
+  for (let offset=0; offset<14 && result.length<6; offset++){
+    const d=addDays(pdate(start),offset), ds=ymd(d), day=(d.getDay()+6)%7, week=ymd(mondayOf(d));
+    if(day>=S.settings.days || eventsOn(ds).some(e=>e.off)) continue;
+    for(const t of slots()){
+      if((ds===start && t<=afterTime) || (ds===todayDs && t<=clock)) continue;
+      if(String(S.weeks[week]?.d[day]?.[t]||'').trim()) continue;
+      result.push({week,i:day,t,ds});
+      if(result.length===6) break;
+    }
+  }
+  return result;
+}
+function freeMove(key,i,t,expected,target){
+  const current=S.weeks[key]?.d[i]?.[t];
+  if(!expected || current!==expected || !freeSlots(key,i,t).some(x=>x.week===target.week&&x.i===target.i&&x.t===target.t)) return false;
+  snapshot('Перенос занятия');
+  writeCell(target.week,target.i,target.t,expected);
+  writeCell(key,i,t,'');
+  dirty(); save();
+  go('week',{week:target.week,day:target.i});
+  toast('Перенесено: '+DAY[target.i]+' '+target.t,{label:'Отменить',fn:()=>{
+    if(S.weeks[key]?.d[i]?.[t] || S.weeks[target.week]?.d[target.i]?.[target.t]!==expected){toast('Записи изменились. Отмена остановлена.');return;}
+    writeCell(key,i,t,expected); writeCell(target.week,target.i,target.t,''); dirty(); save(); rerenderAfterDayChange();
+    toast('Перенос отменён');
+  }});
+  return true;
+}
+function openFreeMove(key,i,t,expected){
+  const m=modal(`${mhead('Свободное время')}<p class="small muted">${esc(expected)} · ${esc(dayTitle(key,i))} · ${esc(t)}</p><div id="freeOptions"></div><p class="small muted" id="freeMessage" aria-live="polite"></p>`,480,{sheet:true,title:'Перенести занятие'});
+  function draw(){
+    const options=freeSlots(key,i,t);
+    $('#freeOptions',m.el).innerHTML=options.length?`<div class="free-options">${options.map((x,n)=>`<button class="btn" data-free="${n}" aria-pressed="false"><span class="small muted">${DAY[x.i]}, ${dShort(pdate(x.ds))}</span><b>${x.t}</b></button>`).join('')}</div><div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn ghost" data-x>Отмена</button><button class="btn pri" id="freeGo" disabled>Перенести</button></div>`:'<p class="muted small">Свободных интервалов в ближайшие 14 дней нет.</p>';
+    let selected=null;
+    $$('[data-free]',m.el).forEach(b=>b.onclick=()=>{selected=options[+b.dataset.free];$$('[data-free]',m.el).forEach(x=>{x.classList.toggle('pri',x===b);x.setAttribute('aria-pressed',String(x===b));});$('#freeGo',m.el).disabled=false;});
+    if(options.length) $('#freeGo',m.el).onclick=()=>{
+      if(!selected) return;
+      if(freeMove(key,i,t,expected,selected)){ m.close(); return; }
+      draw(); $('#freeMessage',m.el).textContent='Расписание изменилось. Проверьте доступные интервалы.';
+    };
+  }
+  draw();
 }
 function dragScrollDelta(y, height, elapsed){
   const edge=DRAG_CFG.edgePx, speed=DRAG_CFG.scrollSpeed;
@@ -2163,10 +2228,13 @@ function observation(){
   return {on, off};
 }
 function obsHTML(){
-  const {on, off} = observation();
+  const {on:allOn, off:allOff} = observation();
+  const on=allOn.filter(otMatches), off=allOff.filter(otMatches);
+  const otCount=allOn.filter(k=>isOt(k.key)).length;
   const row = x => `<tr class="kidrow" data-kid="${esc(x.key)}"><td><div class="trunc" style="max-width:52vw">${esc(x.name)}</div>${kidLine(x.key) ? `<div class="kl">${esc(kidLine(x.key))}</div>` : ''}</td>`;
   return `<section class="card" id="obsCard">
     <div class="row"><h3 style="margin:0">В актуальном ведении</h3><span class="sp"></span><b class="kpi">${on.length}</b></div>
+    <div class="segfull ot-filters" id="otFilters">${[['all','Все',allOn.length],['ot','С ЭТ',otCount],['solo','Без ЭТ',allOn.length-otCount]].map(([value,label,n])=>`<button data-ot-filter="${value}" class="${V.otFilter===value?'on':''}" aria-pressed="${V.otFilter===value}">${label} · ${n}</button>`).join('')}</div>
     <div class="hint" style="margin-top:2px">Были на занятиях за последние ${OBS_WEEKS} календарных недель или уже записаны вперёд. Пропуск больше ${OBS_WEEKS} недель — «не под наблюдением».</div>
     ${on.length ? `<div class="tscroll"><table class="t" style="margin-top:6px"><thead><tr><th>Ребёнок</th><th class="n">За ${OBS_WEEKS} нед.</th><th class="n">Последнее</th></tr></thead><tbody>
       ${on.map(x => `${row(x)}<td class="n">${x.o.n8}</td><td class="n muted nw">${x.o.last ? dShort(x.o.last.date) : 'новый'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="muted small">Нет детей в ведении</div>'}
@@ -2215,7 +2283,7 @@ function renderStats(){
   const kidsMonth = avg(mArr.map(([,m])=>m.kids.size));
   const uniq = new Set(ss.map(s=>s.key)).size;
   const weekdayDays = new Set(ss.filter(s=>s.i<5).map(s=>s.ds)).size;
-  const kids = kidStats();
+  const kids = kidStats().filter(otMatches);
   const maxY = Math.max(1, ...kids.map(k=>k.y));
   V.statsKids = V.statsKids || 25;
 
@@ -2244,12 +2312,13 @@ function renderStats(){
     <div class="row"><h3 style="margin:0">Дети за последние 12 месяцев</h3><span class="sp"></span><span class="small muted">${kids.length} детей · по убыванию</span></div>
     <div class="hint" style="margin-top:4px">«Матвей?», «Мирон 4/10», «Мирон 9» считаются одним ребёнком. Нажмите на имя — откроется карточка.</div>
     <div class="tscroll"><table class="t" style="margin-top:8px"><thead><tr><th>Ребёнок</th><th class="n">12 мес</th><th class="n">30 дней</th><th class="n">Последнее</th></tr></thead>
-      <tbody>${kids.slice(0, V.statsKids).map(k=>`<tr class="kidrow" data-kid="${esc(k.key)}"><td><div class="trunc" style="max-width:46vw">${esc(k.name)}</div><div style="height:4px;margin-top:3px;border-radius:2px;background:var(--accent);opacity:.75;width:${Math.max(2, 100*k.y/maxY)}%"></div></td><td class="n"><b>${k.y}</b></td><td class="n">${k.m || '<span class="muted">0</span>'}</td><td class="n muted">${k.last ? k.last.date.getDate()+' '+MS[k.last.date.getMonth()] : '—'}</td></tr>`).join('')}</tbody></table></div>
+      <tbody>${kids.slice(0, V.statsKids).map(k=>`<tr class="kidrow" data-kid="${esc(k.key)}"><td><div class="trunc" style="max-width:46vw">${esc(k.name)} ${otBadge(k.key)}</div><div style="height:4px;margin-top:3px;border-radius:2px;background:var(--accent);opacity:.75;width:${Math.max(2, 100*k.y/maxY)}%"></div></td><td class="n"><b>${k.y}</b></td><td class="n">${k.m || '<span class="muted">0</span>'}</td><td class="n muted">${k.last ? k.last.date.getDate()+' '+MS[k.last.date.getMonth()] : '—'}</td></tr>`).join('')}</tbody></table></div>
     ${kids.length > V.statsKids ? `<div style="text-align:center;margin-top:8px"><button class="btn ghost" id="kMore">Показать всех (${kids.length})</button></div>` : ''}
   </section>
   <section class="card"><h3>По месяцам</h3><div class="tscroll"><table class="t"><thead><tr><th>Месяц</th><th class="n">Занятий</th><th class="n">Дней</th><th class="n">В день</th><th class="n">Детей</th></tr></thead>
       <tbody>${[...months.entries()].sort().reverse().map(([k,m])=>`<tr><td>${monthName(k)}${k===curM?' <span class="muted small">идёт</span>':partial(k)?' <span class="muted small">неполный</span>':''}</td><td class="n">${m.n}</td><td class="n">${m.days.size}</td><td class="n">${fmtNum(m.n/m.days.size,1)}</td><td class="n">${m.kids.size}</td></tr>`).join('')}</tbody></table></div></section>`;
   $$('#per button').forEach(b => b.onclick = () => { V.period = b.dataset.p; renderStats(); });
+  $$('#otFilters button').forEach(b => b.onclick = () => { V.otFilter=b.dataset.otFilter; V.statsKids=25; renderStats(); });
   if ($('#kMore')) $('#kMore').onclick = () => { V.statsKids = 1e9; renderStats(); };
   $$('#main [data-kid]').forEach(tr => tr.onclick = () => openKid(tr.dataset.kid));
   const mData = [...months.entries()].sort().map(([k,m]) => { const [yy,mm] = k.split('-').map(Number); return {label: MS[mm-1] + (mm===1 ? ' '+String(yy).slice(2) : ''), v: m.n, light: partial(k), tip: `<b>${monthName(k)}</b>${k===curM?' (идёт)':partial(k)?' (неполный)':''}<br>${m.n} занятий · ${m.days.size} раб. дн.<br>${fmtNum(m.n/m.days.size,1)} в день · ${m.kids.size} детей`}; });
@@ -2300,7 +2369,11 @@ function ageText(dob, at){
   const y = Math.floor(mo / 12), r = mo % 12;
   return (y ? `${y} ${plural(y, 'год', 'года', 'лет')}` : '') + (r || !y ? `${y ? ' ' : ''}${r} мес.` : '');
 }
-function kidLine(key){ const p = kidProfile(key) || {}; return [ageText(p.dob), (p.diag || '').trim(), p.ot==='yes' ? 'С эрготерапевтом' : ''].filter(Boolean).join(' · '); }
+function isOt(key){ return kidProfile(key)?.ot==='yes'; }
+function otBadge(key){ return isOt(key) ? '<span class="ot-badge" title="Совместно с эрготерапевтом" aria-label="Совместно с эрготерапевтом">ЭТ</span>' : ''; }
+function kidLine(key, includeOt=true){ const p = kidProfile(key) || {}; return [ageText(p.dob), (p.diag || '').trim(), includeOt && isOt(key) ? 'С эрготерапевтом' : ''].filter(Boolean).join(' · '); }
+function kidHeader(key){ return esc(kidLine(key,false))+otBadge(key); }
+function otMatches(k){ return V.otFilter==='all' || isOt(k.key)===(V.otFilter==='ot'); }
 function birthDateLabel(value){
   const date = parseBirthDate(value);
   return date ? dShort(date)+' '+date.getFullYear() : 'Указать';
@@ -2390,7 +2463,7 @@ function bindBirthDate(root, key){
     const changed = current===original && current!==value;
     if (changed) setKidProfile(key,'dob',value);
     $('#dobValue', root).textContent = birthDateLabel(kidProfile(key)?.dob || '');
-    $('#kLine', root).textContent = kidLine(key);
+    $('#kLine', root).innerHTML = kidHeader(key);
     close();
     if (changed && (V.view==='week' || V.view==='cal')) render();
     if (current!==original) toast('Дата обновилась на другом устройстве. Проверьте её и попробуйте ещё раз.');
@@ -2413,7 +2486,7 @@ function openKid(key, weekKey, slot){
   const P = kidProfile(key) || {}, obs = observeOf(kid);
   const sw = slot && S.weeks[weekKey], stxt = sw && sw.d[slot.i] && sw.d[slot.i][slot.t] || '';
   const m = modal(`<div class="sheet-head">${mhead(esc(kid.name))}
-    <div class="kline" id="kLine">${esc(kidLine(key))}</div></div>
+    <div class="kline" id="kLine">${kidHeader(key)}</div></div>
     <div class="dob-field">
       <button type="button" class="dob-toggle" id="dobToggle" aria-expanded="false" aria-controls="dobEditor"><span>Дата рождения</span><span id="dobValue">${esc(birthDateLabel(P.dob || ''))}</span></button>
       <div class="dob-editor" id="dobEditor" hidden>
@@ -2428,13 +2501,13 @@ function openKid(key, weekKey, slot){
       </div>
     </div>
     <label class="kot" for="kpOt"><span>Совместно с эрготерапевтом</span><input type="checkbox" id="kpOt" ${P.ot==='yes'?'checked':''}></label>
-    <div id="kActions"></div>
     <div class="kstats"><div><b>${c30}</b><span>за 30 дней</span></div><div><b>${c365}</b><span>за 12 месяцев</span></div><div><b>${past.length}</b><span>всего</span></div></div>
-    <div id="kWeek"></div>
+    <div id="kActions"></div>
     ${stxt ? `<div class="kslot" id="kSlot"><div class="small muted">${esc(dayTitle(weekKey, slot.i))} · ${slot.t}</div>
       <div class="row" style="margin-top:4px;flex-wrap:nowrap"><input class="search" id="ksTxt" value="${esc(stxt)}" autocomplete="off" style="flex:1;min-width:0"><button class="btn" id="ksSave">Сохранить</button><button class="btn danger" id="ksDel">Удалить</button></div></div>` : ''}
     <div class="small muted">${obs.label}${past.length ? ` · с ${dShort(past[0].date)} ${past[0].date.getFullYear()}` : ''}${usual.length ? ' · обычно ' + usual.join(', ') : ''}</div>
-    <details class="kid-details"><summary>Профиль и рекомендации</summary><div class="kprof" id="kProf">
+    <details class="kid-details"><summary>Расписание ребёнка</summary><div id="kWeek"></div></details>
+    <details class="kid-details"><summary>Профиль, цели и рекомендации</summary><div class="kprof" id="kProf">
       <label>Диагноз<input type="text" id="kpDiag" value="${esc(P.diag||'')}" placeholder="Например: ДЦП, GMFCS II" autocomplete="off"></label>
       <label>Цель<textarea id="kpGoal" rows="2" placeholder="Например: самостоятельно стоять у опоры 30 секунд">${esc(P.goal||'')}</textarea></label>
       <label>Запрос семьи<textarea id="kpReq" rows="2" placeholder="Что важно семье">${esc(P.req||'')}</textarea></label>
@@ -2443,23 +2516,26 @@ function openKid(key, weekKey, slot){
     </div></details>
     <div id="kRenBox" style="display:none;margin-top:10px"><div class="row"><input class="search" id="kNew" style="flex:1;min-width:0" value="${esc(kid.name)}"><button class="btn" id="kRen">Сохранить</button></div>
       <div class="hint">Если вписать имя другого ребёнка, записи объединятся.</div></div>
-    <details class="kid-details"><summary>Занятия по месяцам</summary><div style="margin-top:10px">
+    <details class="kid-details"><summary>История посещений</summary><div style="margin-top:10px">
     ${months.map(mk => { const [yy,mm] = mk.split('-').map(Number); return hbar(MS[mm-1]+(mm===1||mk===months[0]?' '+String(yy).slice(2):''), byM[mk]||0, maxM, byM[mk]||0); }).join('')}</div></details>`, 560, {sheet:true,title:'Карточка ребёнка: '+kid.name});
   function draw(){
     const ws = kid.ss.filter(s => s.week === wk);
     $('#kWeek', m.el).innerHTML = `<div class="navrow" style="margin-top:14px"><button class="nav" data-w="-7">‹</button><b class="trunc">${weekTitle(wk, S.settings.days)}</b><button class="nav" data-w="7">›</button></div>
       <div style="margin-top:6px">${ws.length ? `<table class="t"><tbody>${ws.map(s=>`<tr><td class="nw">${DAY[s.i]}, ${dShort(s.date)}</td><td class="n">${s.t}</td><td class="muted">${esc(s.txt)}</td></tr>`).join('')}</tbody></table>` : '<div class="muted small" style="text-align:center;padding:8px">На этой неделе занятий нет</div>'}</div>`;
-    $('#kActions', m.el).innerHTML = `
-      <button class="btn" id="kMove" style="padding:10px;width:100%;margin-top:10px;white-space:normal" ${ws.some(s => s.i < S.settings.days) ? '' : 'disabled'}>Перенести расписание ребёнка на следующую неделю</button>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px"><button class="btn ghost" id="kRenOpen" style="padding:10px">Переименовать</button><button class="btn pri" id="kSend" style="padding:10px;white-space:normal">Отправить расписание</button></div>`;
+    $('#kActions', m.el).innerHTML = `<div class="small muted" style="margin-top:10px;text-align:center">${weekTitle(wk,S.settings.days)}</div><div class="k-actions">
+      <button class="btn" id="kMove" ${ws.some(s => s.i < S.settings.days) ? '' : 'disabled'}>На следующую неделю</button>
+      <button class="btn pri" id="kSend">Отправить расписание</button>
+      ${stxt?'<button class="btn" id="kFree">Перенести занятие · свободное время</button>':''}
+      <button class="btn ghost" id="kRenOpen" style="grid-column:1/-1;min-height:34px">Переименовать</button></div>`;
     $$('[data-w]', m.el).forEach(b => b.onclick = () => { wk = ymd(addDays(pdate(wk), +b.dataset.w)); draw(); });
     $('#kSend', m.el).onclick = () => { m.close(); openSend({mode:'kid', kid:key, week:wk}); };
     $('#kMove', m.el).onclick = () => { m.close(); openKidMove(key, wk); };
+    if (stxt) $('#kFree',m.el).onclick=()=>{ m.close(); openFreeMove(weekKey,slot.i,slot.t,stxt); };
     $('#kRenOpen', m.el).onclick = () => { $('#kRenBox', m.el).style.display = ''; $('#kNew', m.el).focus(); };
   }
   bindBirthDate(m.el,key);
-  $('#kpOt',m.el).onchange = e => { setKidProfile(key,'ot',e.target.checked?'yes':''); $('#kLine',m.el).textContent=kidLine(key); if (V.view==='stats') renderStats(); };
-  const after = f => { if (f === 'goal') refreshGoals(); if (f === 'diag') $('#kLine', m.el).textContent = kidLine(key); };
+  $('#kpOt',m.el).onchange = e => { setKidProfile(key,'ot',e.target.checked?'yes':''); $('#kLine',m.el).innerHTML=kidHeader(key); if (V.view==='stats') renderStats(); else if (V.view==='week') renderWeek(); else if (V.view==='home') renderHome(); };
+  const after = f => { if (f === 'goal') refreshGoals(); if (f === 'diag') $('#kLine', m.el).innerHTML = kidHeader(key); };
   [['kpDiag','diag'],['kpGoal','goal'],['kpReq','req'],['kpRecs','recs']].forEach(([id, f]) => { const ta = $('#' + id, m.el);
     const fit = () => { if (ta.tagName !== 'TEXTAREA') return; ta.style.height = 'auto'; ta.style.height = Math.min(240, ta.scrollHeight + 2) + 'px'; }; fit();
     const put = () => { if (((kidProfile(key)||{})[f] || '') !== ta.value){ setKidProfile(key, f, ta.value); after(f); } };
