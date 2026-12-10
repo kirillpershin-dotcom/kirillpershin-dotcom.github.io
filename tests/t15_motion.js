@@ -55,14 +55,13 @@ test('короткое нажатие не запускает перенос и 
   const f=fixture();app.bindTimeMove(f.input,week);f.input.fire('pointerdown',pointer(f.input));f.input.fire('pointerup',pointer(f.input));
   assert.equal(ghost,null);assert.equal(frames.size,0);assert.equal(dialogs.length,0);assert.equal(JSON.stringify(f.state),f.before);
 });
-test('удержание без перемещения открывает карточку после отпускания',()=>{
+test('удержание без перемещения отменяется без открытия карточки',()=>{
   const f=fixture(), p=pointer(f.input,100,5);
   context.scrollY=200;
   app.bindTimeMove(f.input,week); f.input.fire('pointerdown',p); hold(); frame();
   assert.equal(dialogs.length,0); assert.equal(context.scrollY,200);
   f.input.fire('pointermove',pointer(f.input,103,7)); f.input.fire('pointerup',pointer(f.input,103,7));
-  assert.equal(dialogs.length,1); assert.ok(dialogs[0].innerHTML.includes('Аня'));
-  assert.ok(dialogs[0].innerHTML.includes('id="kSlot"'));
+  assert.equal(dialogs.length,0); assert.equal(ghost.isConnected,false);
   assert.equal(frames.size,0);assert.equal(JSON.stringify(f.state),f.before);
 });
 test('возврат к исходной точке после движения не открывает карточку',()=>{

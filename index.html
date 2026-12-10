@@ -419,6 +419,7 @@ body.schedule-dragging{cursor:grabbing;-webkit-user-select:none;user-select:none
 .kl{font-size:11.5px;color:var(--muted);line-height:1.25}
 .obsoff{margin-top:10px}.obsoff summary{cursor:pointer;font-size:14px;color:var(--ink2)}
 .kline{font-size:14px;color:var(--ink2);margin-top:2px}.kline:empty{display:none}
+.kot{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:6px 0;border-bottom:1px solid var(--line2);font-size:14px;cursor:pointer}.kot input{flex:none;width:20px;height:20px;margin:0}
 .kprof input[type=text],.kprof input[type=date]{width:100%;font:inherit;font-size:15px;font-weight:400;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:var(--panel);min-height:38px}
 .dob-field{border-bottom:1px solid var(--line2);padding:4px 0}
 .dob-toggle{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;padding:6px 4px;border:0;border-radius:8px;background:transparent;text-align:left}
@@ -679,7 +680,7 @@ nav.tabs button:active svg{transform:scale(.9)}
 <script>
 "use strict";
 const APP_SRC = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
-const APP_VERSION = '2026-12-08.3';
+const APP_VERSION = '2026-12-10.1';
 /* ============ constants & utils ============ */
 const KEY = 'kirill-schedule-app-v1';
 const DAY = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
@@ -1674,8 +1675,7 @@ function bindTimeMove(inp, key){
     if (st.phase!=='dragging'){ finish('cancelled'); return; }
     if (e.cancelable) e.preventDefault();
     if (!st.moved && Math.hypot(e.clientX-st.x,e.clientY-st.y)<=DRAG_CFG.movePx){
-      finish('completed');
-      openSlotKid(inp,key);
+      finish('cancelled');
       return;
     }
     updateTarget(e.clientX,e.clientY);
@@ -2300,7 +2300,7 @@ function ageText(dob, at){
   const y = Math.floor(mo / 12), r = mo % 12;
   return (y ? `${y} ${plural(y, 'год', 'года', 'лет')}` : '') + (r || !y ? `${y ? ' ' : ''}${r} мес.` : '');
 }
-function kidLine(key){ const p = kidProfile(key) || {}; return [ageText(p.dob), (p.diag || '').trim()].filter(Boolean).join(' · '); }
+function kidLine(key){ const p = kidProfile(key) || {}; return [ageText(p.dob), (p.diag || '').trim(), p.ot==='yes' ? 'С эрготерапевтом' : ''].filter(Boolean).join(' · '); }
 function birthDateLabel(value){
   const date = parseBirthDate(value);
   return date ? dShort(date)+' '+date.getFullYear() : 'Указать';
@@ -2427,6 +2427,7 @@ function openKid(key, weekKey, slot){
         <div class="dob-actions"><button type="button" class="btn ghost" id="dobClear" hidden>Очистить</button><button type="button" class="btn ghost" id="dobCancel">Отмена</button><button type="button" class="btn pri" id="dobDone">Готово</button></div>
       </div>
     </div>
+    <label class="kot" for="kpOt"><span>Совместно с эрготерапевтом</span><input type="checkbox" id="kpOt" ${P.ot==='yes'?'checked':''}></label>
     <div id="kActions"></div>
     <div class="kstats"><div><b>${c30}</b><span>за 30 дней</span></div><div><b>${c365}</b><span>за 12 месяцев</span></div><div><b>${past.length}</b><span>всего</span></div></div>
     <div id="kWeek"></div>
@@ -2457,6 +2458,7 @@ function openKid(key, weekKey, slot){
     $('#kRenOpen', m.el).onclick = () => { $('#kRenBox', m.el).style.display = ''; $('#kNew', m.el).focus(); };
   }
   bindBirthDate(m.el,key);
+  $('#kpOt',m.el).onchange = e => { setKidProfile(key,'ot',e.target.checked?'yes':''); $('#kLine',m.el).textContent=kidLine(key); if (V.view==='stats') renderStats(); };
   const after = f => { if (f === 'goal') refreshGoals(); if (f === 'diag') $('#kLine', m.el).textContent = kidLine(key); };
   [['kpDiag','diag'],['kpGoal','goal'],['kpReq','req'],['kpRecs','recs']].forEach(([id, f]) => { const ta = $('#' + id, m.el);
     const fit = () => { if (ta.tagName !== 'TEXTAREA') return; ta.style.height = 'auto'; ta.style.height = Math.min(240, ta.scrollHeight + 2) + 'px'; }; fit();
@@ -3431,7 +3433,7 @@ const cellsOf = w => { const m = {}; for (const i in (w.d||{})) for (const t in 
 const fieldsJ = w => { const {u, cu, fu, d, dcalc, dcu, ...r} = w; return JSON.stringify(r); };
 const dcJ = w => JSON.stringify(w.dcalc || null); // формулы дней синхронизируются отдельно, со своей меткой времени dcu
 const eJ = e => { const {u, ...r} = e; return JSON.stringify(r); };
-const KF = ['goal', 'req', 'recs', 'dob', 'diag']; // цель, запрос семьи, рекомендации, дата рождения, диагноз; у каждого поля своё время изменения ut[поле]
+const KF = ['goal', 'req', 'recs', 'dob', 'diag', 'ot']; // поля профиля; у каждого своё время изменения ut[поле]
 const kJ = p => JSON.stringify(KF.map(f => p && p[f] || ''));
 const kidProfile = key => (S.kids && S.kids[key]) || null;
 function setKidProfile(key, field, val){

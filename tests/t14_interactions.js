@@ -24,7 +24,7 @@ const context = {
   Uint8Array, ArrayBuffer, TextDecoder, TextEncoder, Blob:class {}, URL:{createObjectURL(){return '';},revokeObjectURL(){}}
 };
 context.window = context;
-vm.runInNewContext(script + '\nglobalThis.__appTest={toast,nextSessionIndex,updateHomeClock,parseEntry,compile,dayFormula,calcWeek,slotMovePlan,ghFetch,kidMovePlan,openKidMove,openSend,openKid,renderWeek,renderMonth,renderYear,openDayInfo,birthdaysBetween,renderStats,V,setState:x=>{S=x;dirty();}};', context, {filename:'index.html'});
+vm.runInNewContext(script + '\nglobalThis.__appTest={toast,nextSessionIndex,updateHomeClock,parseEntry,compile,dayFormula,calcWeek,slotMovePlan,ghFetch,kidMovePlan,openKidMove,openSend,openKid,renderWeek,renderMonth,renderYear,openDayInfo,birthdaysBetween,renderStats,mergeData,localPayload,initStamp,V,setState:x=>{S=x;dirty();}};', context, {filename:'index.html'});
 const app = context.__appTest;
 
 let passed = 0;
@@ -129,6 +129,29 @@ test('в карточке действия выше одинаково офор�
   assert.ok(node('#kActions').innerHTML.includes('id="kMove"')); assert.ok(node('#kActions').innerHTML.includes('id="kSend"'));
   assert.ok(node('dialog').className.includes('kid-sheet')); assert.equal(document.body.style.overflow,'hidden');
   node('dialog').events.click({target:{closest:()=>true}}); assert.equal(document.body.style.overflow,'auto');
+});
+test('отметка совместного ведения сохраняется, видна в карточке и списке, синхронизируется', () => {
+  const state=fixture(); app.setState(state); app.initStamp();
+  app.V.view='stats'; app.openKid('аня','2026-11-23');
+  assert.match(node('dialog').innerHTML, /id="kpOt"[^>]*>/);
+  assert.ok(!node('dialog').innerHTML.includes('id="kpOt" checked'));
+  node('#kpOt').onchange({target:{checked:true}});
+  assert.equal(state.kids.аня.ot,'yes');
+  assert.ok(state.kids.аня.ut.ot>0);
+  assert.match(node('#kLine').textContent,/С эрготерапевтом/);
+  assert.match(node('#main').innerHTML,/С эрготерапевтом/);
+  const local=JSON.parse(JSON.stringify(app.localPayload()));
+  const old={...local,kids:{аня:{goal:'Цель',ut:{goal:1}}}};
+  assert.equal(app.mergeData(local,old).kids.аня.ot,'yes');
+  const remote={...old,kids:{аня:{ot:'',ut:{ot:local.kids.аня.ut.ot+1}}}};
+  assert.equal(app.mergeData(local,remote).kids.аня.ot,'');
+  node('dialog').events.click({target:{closest:()=>true}});
+  app.openKid('аня','2026-11-23');
+  assert.ok(node('dialog').innerHTML.includes('id="kpOt" checked'));
+  node('#kpOt').onchange({target:{checked:false}});
+  assert.equal(state.kids.аня.ot,'');
+  assert.ok(!node('#kLine').textContent.includes('С эрготерапевтом'));
+  node('dialog').events.click({target:{closest:()=>true}});
 });
 test('три колёсика сохраняют только подтверждённую дату и корректируют дни високосного года', () => {
   const state=fixture(); state.kids={аня:{dob:'2020-02-29'}};
