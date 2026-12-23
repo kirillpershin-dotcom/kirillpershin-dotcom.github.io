@@ -1,7 +1,8 @@
 import {articles,settings,splitParts,retrieve} from "./storage.js";
 import {indexPdf,openPdf,drawPdfPage} from "./pdf-reader.js";
-import {MODELS,call,detectGpu,terminate,interrupt} from "./engine.js";
+import {MODELS,call,detectGpu,terminate,interrupt,modelBlockReason} from "./engine.js";
 
+const recovery=new URLSearchParams(location.search).get("safe")==="1";
 const app=document.querySelector("#app");
 const dialog=document.querySelector("#dialog");
 const fileInput=document.querySelector("#pdf-input");
@@ -193,18 +194,20 @@ async function importPdf(file){
   }finally{state.busy=false;refreshStatus();}
 }
 async function modelDialog(){
-  state.gpu=await detectGpu().catch(()=>({available:false,reason:"Не удалось проверить WebGPU."}));
+  state.gpu=recovery?{available:false,reason:"Режим восстановления. ИИ отключён, библиотека доступна."}:await detectGpu().catch(()=>({available:false,reason:"Не удалось проверить WebGPU."}));
   const options=MODELS.map(m=>'<option value="'+m.id+'" '+(m.id===state.model?"selected":"")+'>'+escape(m.title)+"</option>").join("");
   modal("Локальный ИИ",'<p>Модель скачивается на устройство. PDF и вопросы обрабатываются здесь. Первое скачивание может занять десятки минут на мобильной сети. Для Qwen3 1.7B потребуется около 1 ГБ трафика, для 4B — несколько гигабайт. Лучше использовать Wi-Fi.</p>'+
-    '<label>Модель <select id="model-select" '+(state.loading?"disabled":"")+'>'+options+'</select></label><p>'+escape(MODELS.find(m=>m.id===state.model).description)+'</p>'+
+    '<label>Модель <select id="model-select" '+(state.loading?"disabled":"")+'>'+options+'</select></label><p>'+escape(MODELS.find(m=>m.id===state.model).description)+(modelBlockReason(state.model)?'<p class="local-warning">'+escape(modelBlockReason(state.model))+"</p>":"")+'</p>'+
     (!state.gpu?.available?'<p class="local-warning">'+escape(state.gpu?.reason)+"</p>":!state.gpu.fp16?'<p class="local-warning">Устройство не поддерживает необходимые вычисления FP16.</p>':"")+
     '<p id="model-progress" class="local-status">'+escape(state.status)+'</p><div class="local-actions">'+
-    button(state.loading?"Загружаем…":state.ready?"Модель готова":"Скачать и запустить","load-model",state.ready||state.loading||!state.gpu?.available||!state.gpu.fp16)+
+    button(state.loading?"Загружаем…":state.ready?"Модель готова":"Скачать и запустить","load-model",!!modelBlockReason(state.model)||state.ready||state.loading||!state.gpu?.available||!state.gpu.fp16)+
     (state.ready||state.loading?button(state.loading?"Остановить загрузку":"Освободить память","unload"):"")+'</div><p>При сильном нагреве остановите обработку. Веб-версия не получает показания температуры iPhone.</p>');
   settingsOpen=true;
 }
 async function loadModel(){
   if(state.loading||state.busy||state.ready)return;
+  const blocked=recovery?"В режиме восстановления ИИ отключён.":modelBlockReason(state.model);
+  if(blocked){notify(blocked,true);return;}
   state.loading=true;state.error="";state.status="Подготавливаем модель…";
   const model=state.model;
   await modelDialog();
@@ -427,8 +430,10 @@ async function start(){
       return;
     }
   }
+  if(recovery)history.replaceState(null,"",location.pathname+location.search+"#/");
   await route();
-  state.gpu=await detectGpu().catch(()=>({available:false,reason:"Не удалось проверить WebGPU."}));
+  if(recovery){notify("Режим восстановления. Локальный ИИ отключён.");return;}
+  state.gpu=recovery?{available:false,reason:"Режим восстановления. ИИ отключён, библиотека доступна."}:await detectGpu().catch(()=>({available:false,reason:"Не удалось проверить WebGPU."}));
   if(state.view==="library")render(true);
 }
 void start().catch(e=>{app.innerHTML='<main class="local-main"><h1>Folio</h1><p>'+escape(e.message)+"</p></main>";});
