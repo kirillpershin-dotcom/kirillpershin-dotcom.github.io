@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f8f7f0"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Folio">
+<meta name="description" content="Локальное чтение научных статей с ИИ">
+<title>Folio · статьи</title>
+<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./mark.svg">
+<link rel="apple-touch-icon" href="./icons/folio-180.png"><link rel="stylesheet" href="./style.css">
+<script type="module" src="./app.js"></script>
+</head><body>
+<div id="app"><main class="boot"><span class="brand-name">Folio</span><p>Открываем библиотеку…</p></main></div>
+<input type="file" id="pdf-input" accept="application/pdf,.pdf" hidden>
+<input type="file" id="restore-input" accept=".json,application/json" hidden>
+<dialog id="dialog"></dialog><div class="notifications" role="status" id="notifications"></div>
+</body></html>

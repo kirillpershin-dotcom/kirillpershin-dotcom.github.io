@@ -1,0 +1,36 @@
+import {build} from "esbuild";
+import {createHash} from "node:crypto";
+import {cp,mkdir,readFile,writeFile,readdir,rm} from "node:fs/promises";
+await rm("dist",{recursive:true,force:true});
+await mkdir("dist",{recursive:true});
+const {existsSync}=await import("node:fs");
+if(existsSync("public")) await cp("public","dist",{recursive:true});
+else for(const name of ["index.html","manifest.webmanifest","mark.svg","style.css","pdfjs","fonts","icons"])
+  await cp("../"+name,"dist/"+name,{recursive:true});
+await build({entryPoints:["src/app.js","src/model-worker.js"],outdir:"dist",bundle:true,format:"esm",target:"safari18",minify:true,legalComments:"eof",splitting:false,entryNames:"[name]"});
+await cp("src/pdf-reader.js","dist/pdf-reader.js");
+const app=(await readFile("dist/app.js","utf8")).replace('new URL("./model-worker.js", import.meta.url)','new URL("./model-worker.js", import.meta.url)');
+await writeFile("dist/app.js",app);
+const files=(await readdir("dist",{recursive:true,withFileTypes:true})).filter(f=>f.isFile()).map(f=>f.parentPath.slice(5)+"/"+f.name).map(p=>"./"+p.replace(/^\//,""));
+const core=files;
+core.push("./");
+const version=createHash("sha256").update(await readFile("dist/app.js")).update(await readFile("dist/model-worker.js")).digest("hex").slice(0,12);
+await writeFile("dist/sw.js",`const CACHE="folio-local-${version}";
+const FILES=${JSON.stringify(core)};
+self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES))));
+self.addEventListener("activate",event=>event.waitUntil(self.clients.claim()));
+self.addEventListener("fetch",event=>{
+ const url=new URL(event.request.url),scope=new URL(self.registration.scope);
+ if(event.request.method!=="GET"||url.origin!==scope.origin||!url.pathname.startsWith(scope.pathname))return;
+ event.respondWith((async()=>{
+  const cache=await caches.open(CACHE);
+  const key=event.request.mode==="navigate"?new Request(scope.href):event.request;
+  try{
+   const response=await fetch(key);
+   if(response.ok)await cache.put(key,response.clone());
+   return response;
+  }catch(error){const saved=await cache.match(key);if(saved)return saved;throw error;}
+ })());
+});`);
+await writeFile("dist/.nojekyll","");
+console.log("Built Folio local",core.length,"offline assets");

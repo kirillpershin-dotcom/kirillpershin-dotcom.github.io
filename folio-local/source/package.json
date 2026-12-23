@@ -1,0 +1,1 @@
+{"name":"folio-local","private":true,"type":"module","scripts":{"build":"node build.mjs"},"dependencies":{"@mlc-ai/web-llm":"0.2.89","esbuild":"0.28.2"}}
