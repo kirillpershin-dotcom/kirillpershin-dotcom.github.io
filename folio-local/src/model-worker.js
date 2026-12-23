@@ -1,5 +1,5 @@
 import {MLCEngine,prebuiltAppConfig,deleteModelAllInfoInCache} from "@mlc-ai/web-llm";
-const appConfig={...prebuiltAppConfig,cacheBackend:"indexeddb"};
+const appConfig={...prebuiltAppConfig,cacheBackend:"opfs",opfsAccessMode:"sync"};
 let engine;
 let generating=false;
 self.onmessage=async({data})=>{
