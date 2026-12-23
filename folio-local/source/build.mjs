@@ -5,19 +5,22 @@ await rm("dist",{recursive:true,force:true});
 await mkdir("dist",{recursive:true});
 const {existsSync}=await import("node:fs");
 if(existsSync("public")) await cp("public","dist",{recursive:true});
-else for(const name of ["index.html","manifest.webmanifest","mark.svg","style.css","pdfjs","fonts","icons"])
+else for(const name of ["index.html","manifest.webmanifest","mark.svg","style.css","pdfjs","fonts","icons","model-worker-loader.js"])
   await cp("../"+name,"dist/"+name,{recursive:true});
 await build({entryPoints:["src/app.js","src/model-worker.js"],outdir:"dist",bundle:true,format:"esm",target:"safari18",minify:true,legalComments:"eof",splitting:false,entryNames:"[name]"});
 await cp("src/pdf-reader.js","dist/pdf-reader.js");
+await cp("dist/model-worker.js","dist/model-runtime.js");
+await cp(existsSync("public/model-worker-loader.js")?"public/model-worker-loader.js":"../model-worker-loader.js","dist/model-worker.js");
+await cp("src/network-fetch.js","dist/network-fetch.js");
 const app=(await readFile("dist/app.js","utf8")).replace('new URL("./model-worker.js", import.meta.url)','new URL("./model-worker.js", import.meta.url)');
 await writeFile("dist/app.js",app);
 const files=(await readdir("dist",{recursive:true,withFileTypes:true})).filter(f=>f.isFile()).map(f=>f.parentPath.slice(5)+"/"+f.name).map(p=>"./"+p.replace(/^\//,""));
 const core=files;
 core.push("./");
-const version=createHash("sha256").update(await readFile("dist/app.js")).update(await readFile("dist/model-worker.js")).digest("hex").slice(0,12);
+const version=createHash("sha256").update(await readFile("dist/app.js")).update(await readFile("dist/model-worker.js")).update(await readFile("dist/model-runtime.js")).digest("hex").slice(0,12);
 await writeFile("dist/sw.js",`const CACHE="folio-local-${version}";
 const FILES=${JSON.stringify(core)};
-self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES))));
+self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener("activate",event=>event.waitUntil(self.clients.claim()));
 self.addEventListener("fetch",event=>{
  const url=new URL(event.request.url),scope=new URL(self.registration.scope);

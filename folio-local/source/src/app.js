@@ -195,12 +195,12 @@ async function importPdf(file){
 async function modelDialog(){
   state.gpu=await detectGpu().catch(()=>({available:false,reason:"Не удалось проверить WebGPU."}));
   const options=MODELS.map(m=>'<option value="'+m.id+'" '+(m.id===state.model?"selected":"")+'>'+escape(m.title)+"</option>").join("");
-  modal("Локальный ИИ",'<p>Модель скачивается на устройство. PDF и вопросы обрабатываются здесь. Первая загрузка требует интернета и нескольких гигабайт свободного места.</p>'+
+  modal("Локальный ИИ",'<p>Модель скачивается на устройство. PDF и вопросы обрабатываются здесь. Первое скачивание может занять десятки минут на мобильной сети. Для Qwen3 1.7B потребуется около 1 ГБ трафика, для 4B — несколько гигабайт. Лучше использовать Wi-Fi.</p>'+
     '<label>Модель <select id="model-select" '+(state.loading?"disabled":"")+'>'+options+'</select></label><p>'+escape(MODELS.find(m=>m.id===state.model).description)+'</p>'+
     (!state.gpu?.available?'<p class="local-warning">'+escape(state.gpu?.reason)+"</p>":!state.gpu.fp16?'<p class="local-warning">Устройство не поддерживает необходимые вычисления FP16.</p>':"")+
     '<p id="model-progress" class="local-status">'+escape(state.status)+'</p><div class="local-actions">'+
     button(state.loading?"Загружаем…":state.ready?"Модель готова":"Скачать и запустить","load-model",state.ready||state.loading||!state.gpu?.available||!state.gpu.fp16)+
-    (state.ready||state.loading?button("Освободить память","unload"):"")+'</div><p>При сильном нагреве остановите обработку. Веб-версия не получает показания температуры iPhone.</p>');
+    (state.ready||state.loading?button(state.loading?"Остановить загрузку":"Освободить память","unload"):"")+'</div><p>При сильном нагреве остановите обработку. Веб-версия не получает показания температуры iPhone.</p>');
   settingsOpen=true;
 }
 async function loadModel(){
@@ -212,8 +212,19 @@ async function loadModel(){
     await navigator.storage?.persist?.().catch(()=>{});
     await call("load",{model},({progress})=>{
       if(!progress)return;
-      state.progress=Math.round(progress.progress*100);
-      state.status=(progress.text??"Загрузка модели")+" · "+state.progress+"%";refreshStatus();
+      if(progress.network){
+        const {bytes,seconds}=progress.network;
+        const mb=bytes/1048576;
+        state.status="Получено "+mb.toFixed(1)+" МБ · "+(mb/Math.max(1,seconds)).toFixed(2)+" МБ/с · "+Math.floor(seconds)+" с";
+      }else{
+        state.progress=Math.round((progress.progress??0)*100);
+        const text=progress.text??"";
+        if(text.includes("Loading model from cache"))state.status="Переносим модель в память устройства · "+state.progress+"%";
+        else if(text.includes("Start to fetch params"))state.status="Начинаем загрузку весов. Ожидаем первые данные…";
+        else if(text.includes("Fetching"))state.status="Скачивание блоков модели · "+state.progress+"%";
+        else state.status="Подготавливаем локальную модель · "+state.progress+"%";
+      }
+      refreshStatus();
     });
     state.ready=true;state.status="Модель готова. Можно добавить PDF и начать разбор.";
     await settings.set("model",model);notify("Локальная модель готова.");
