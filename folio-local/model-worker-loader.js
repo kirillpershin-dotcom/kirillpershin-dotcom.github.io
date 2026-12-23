@@ -1,7 +1,10 @@
 import {monitoredFetch} from "./network-fetch.js";
 const original=self.fetch.bind(self);
-let activeId,lastReport=0;
-self.addEventListener("message",({data})=>{
+let activeId,lastReport=0,ready=false;
+const queued=[];
+self.addEventListener("message",event=>{
+  if(!ready){queued.push(event.data);event.stopImmediatePropagation();return;}
+  const data=event.data;
   if(data.action==="load"){
     activeId=data.id;
     self.fetch=monitoredFetch(original,network=>{
@@ -12,3 +15,6 @@ self.addEventListener("message",({data})=>{
   }
 });
 await import("./model-runtime.js");
+ready=true;
+for(const data of queued)self.dispatchEvent(new MessageEvent("message",{data}));
+queued.length=0;
